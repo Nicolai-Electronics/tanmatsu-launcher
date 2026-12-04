@@ -7,6 +7,7 @@
 #include "bsp/input.h"
 #include "common/display.h"
 #include "common/theme.h"
+#include "esp_wifi.h"
 #include "fastopen.h"
 #include "filesystem_utils.h"
 #include "freertos/idf_additions.h"
@@ -20,6 +21,13 @@
 #include "pax_gfx.h"
 #include "pax_types.h"
 #include "radio_badgelink_protocol_client.h"
+#include "sdkconfig.h"
+#include "wifi_connection.h"
+#include "wifi_remote.h"
+
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+#include "esp_hosted.h"
+#endif
 
 #define RADIO_APPS_MAX 64
 
@@ -190,6 +198,36 @@ static void remove_selected_app(badgelink_AppfsMetadata* app) {
     }
 }
 
+static void start_selected_app(badgelink_AppfsMetadata* app) {
+    if (app == NULL) {
+        return;
+    }
+    busy_dialog(get_icon(ICON_USB), "Starting app", "Starting app on radio...", true);
+    esp_wifi_stop();
+    wifi_connection_deinit_driver();
+    esp_err_t res = radio_badgelink_protocol_client_start_app(app->slug, "");
+
+    if (res == ESP_OK) {
+        wifi_remote_deinitialize();
+        busy_dialog(get_icon(ICON_USB), "Starting app", "Waiting for app to start...", true);
+        vTaskDelay(pdMS_TO_TICKS(2500));
+        wifi_remote_initialize();
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+        if (esp_hosted_connect_to_slave() != 0) {
+            res = ESP_FAIL;
+        } else if (wifi_connection_reinit_driver() != ESP_OK) {
+            res = ESP_FAIL;
+        }
+#endif
+    }
+
+    esp_wifi_start();
+
+    if (res != ESP_OK) {
+        message_dialog(get_icon(ICON_ERROR), "Failed", "Failed to start app on radio", "OK");
+    }
+}
+
 static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial,
                    bool icons) {
     if (!partial || icons) {
@@ -285,6 +323,14 @@ void menu_radio_apps(void) {
                                     menu_navigate_next(&menu);
                                     render(buffer, theme, &menu, position, true, false);
                                     break;
+                                case BSP_INPUT_NAVIGATION_KEY_RETURN:
+                                case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+                                case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
+                                    void* arg = menu_get_callback_args(&menu, menu_get_position(&menu));
+                                    start_selected_app((badgelink_AppfsMetadata*)arg);
+                                    refresh = true;
+                                    break;
+                                }
                                 case BSP_INPUT_NAVIGATION_KEY_F2: {
                                     bool installed = install_app_flow(buffer, theme);
                                     if (installed) {
