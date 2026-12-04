@@ -80,6 +80,7 @@ idf_component_register(
 		"radio_ota.c"
 		"lora_settings_handler.c"
 		"radio_system_protocol_client.c"
+		"radio_badgelink_protocol_client.c"
 
 		# Tests
 		"hardware_test/test_keyboard_stuck_keys.c"
