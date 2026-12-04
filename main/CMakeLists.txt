@@ -69,6 +69,7 @@ idf_component_register(
 		"menu/menu_power_information.c"
 		"menu/menu_filebrowser.c"
 		"menu/menu_hardware_test.c"
+		"menu/menu_radio_apps.c"
 		"menu/menu_brightness.c"
 		"menu/settings_repository.c"
 		"menu/settings_lora.c"

@@ -13,6 +13,7 @@
 #include "menu/message_dialog.h"
 #include "menu_filebrowser.h"
 #include "menu_hardware_test.h"
+#include "menu_radio_apps.h"
 #include "pax_types.h"
 #include "radio_ota.h"
 #include "radio_update.h"
@@ -29,6 +30,7 @@ typedef enum {
     ACTION_HARDWARE_TEST,
     ACTION_DOWNLOAD_ICONS,
     ACTION_FORMAT_SD_CARD,
+    ACTION_RADIO_APPS,
 } menu_home_action_t;
 
 static void radio_update_v2(void) {
@@ -103,6 +105,9 @@ static bool on_action(void* action_arg, void* user_ctx) {
         case ACTION_FORMAT_SD_CARD:
             format_sd_card_ui();
             break;
+        case ACTION_RADIO_APPS:
+            menu_radio_apps();
+            break;
         default:
             break;
     }
@@ -120,6 +125,7 @@ void menu_tools(void) {
                           (void*)ACTION_FIRMWARE_UPDATE_EXPERIMENTAL, -1, get_icon(ICON_SYSTEM_UPDATE));
     menu_insert_item_icon(&menu, "Hardware tests", NULL, (void*)ACTION_HARDWARE_TEST, -1, get_icon(ICON_BUG_REPORT));
     menu_insert_item_icon(&menu, "Format SD card", NULL, (void*)ACTION_FORMAT_SD_CARD, -1, get_icon(ICON_SD_CARD));
+    menu_insert_item_icon(&menu, "Radio apps", NULL, (void*)ACTION_RADIO_APPS, -1, get_icon(ICON_USB));
     /*
     menu_insert_item_icon(&menu, "Force icon update (only needed when icons are missing)", NULL,
                           (void*)ACTION_DOWNLOAD_ICONS, -1, get_icon(ICON_COLORS));

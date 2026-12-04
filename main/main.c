@@ -57,6 +57,7 @@
 #include "pax_gfx.h"
 #include "pax_text.h"
 #include "portmacro.h"
+#include "radio_badgelink_protocol_client.h"
 #include "radio_ota.h"
 #include "radio_system_protocol_client.h"
 #include "repository_client.h"
@@ -663,7 +664,8 @@ void app_main(void) {
     startup_dialog("Initializing radio...");
 #if defined(CONFIG_BSP_TARGET_TANMATSU)
     ESP_ERROR_CHECK(lora_init_remote(&lora_handle, 32));
-    radio_system_protocol_init();  // Return value ignored
+    radio_system_protocol_init();           // Return value ignored
+    radio_badgelink_protocol_client_init();  // Return value ignored
 #endif
 
     if (wifi_remote_initialize() == ESP_OK) {
