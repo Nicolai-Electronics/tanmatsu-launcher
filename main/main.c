@@ -8,6 +8,8 @@
 #include "appfs.h"
 #include "badgelink.h"
 #include "badgelink_device_info.h"
+#include "badgelink_input_inject.h"
+#include "badgelink_screen_capture.h"
 #include "bootloader_update.h"
 #include "bsp/audio.h"
 #include "bsp/device.h"
@@ -691,6 +693,8 @@ void app_main(void) {
     badgelink_set_prepare_device_callback(prepare_device_for_app_launch);
     badgelink_set_usb_mode_callback(usb_mode_set_from_badgelink);
     badgelink_set_device_info_callback(badgelink_gather_device_info);
+    badgelink_set_screenshot_callback(badgelink_capture_screen);
+    badgelink_set_input_event_callback(badgelink_inject_input_event);
     usb_initialize();
     badgelink_start(usb_send_data);
 
