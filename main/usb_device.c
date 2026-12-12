@@ -4,11 +4,10 @@
 // SPDX-FileContributor: 2026 Nicolai Electronics
 
 #include "usb_device.h"
-#include "sdkconfig.h"
-
 #include <stdio.h>
 #include "bsp/usb_device.h"
 #include "esp_log.h"
+#include "sdkconfig.h"
 
 static vprintf_like_t real_log_printf = NULL;
 
@@ -193,7 +192,7 @@ uint8_t const desc_ms_os_20[] = {
 
 TU_VERIFY_STATIC(sizeof(desc_ms_os_20) == MS_OS_20_DESC_LEN, "Incorrect size");
 
-#define URL "webusb.tanmatsu.cloud"
+#define URL "tanmatsu.cloud"
 
 const tusb_desc_webusb_url_t desc_url = {.bLength         = 3 + sizeof(URL) - 1,
                                          .bDescriptorType = 3,  // WEBUSB URL type
@@ -234,8 +233,7 @@ static void usb_debug_listener_task(void* pvParameters) {
             if (real_log_printf == NULL) {  // Log is enabled
                 for (int i = 0; i < n; i++) {
                     char c = (char)buffer[i];
-                    if (c == '\r') continue;
-                    if (c == '\n') {
+                    if ((c == '\r') || (c == '\n')) {
                         line[line_len] = '\0';
                         if (strcmp(line, TOKEN_BADGELINK) == 0) {
                             usb_serial_jtag_write_bytes((const uint8_t*)ACK_BADGELINK, strlen(ACK_BADGELINK),
@@ -429,9 +427,9 @@ void usb_send_data(uint8_t const* data, size_t len) {
                 vTaskDelay(pdMS_TO_TICKS(1));
                 continue;
             }
-            data += max;
-            len  -= max;
-            last_progress = xTaskGetTickCount();
+            data          += max;
+            len           -= max;
+            last_progress  = xTaskGetTickCount();
         }
     } else if (mode == BSP_USB_MODE_DEBUG) {
         size_t remaining_size = len;

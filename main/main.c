@@ -7,6 +7,7 @@
 #include "app_metadata_parser.h"
 #include "appfs.h"
 #include "badgelink.h"
+#include "badgelink_device_info.h"
 #include "bootloader_update.h"
 #include "bsp/audio.h"
 #include "bsp/device.h"
@@ -48,6 +49,7 @@
 #include "lora_settings_handler.h"
 #include "menu/apps.h"
 #include "menu/home.h"
+#include "menu/menu_device_information.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
 #include "ntp.h"
@@ -688,6 +690,7 @@ void app_main(void) {
     badgelink_init();
     badgelink_set_prepare_device_callback(prepare_device_for_app_launch);
     badgelink_set_usb_mode_callback(usb_mode_set_from_badgelink);
+    badgelink_set_device_info_callback(badgelink_gather_device_info);
     usb_initialize();
     badgelink_start(usb_send_data);
 
