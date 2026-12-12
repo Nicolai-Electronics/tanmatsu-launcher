@@ -61,8 +61,11 @@ export IDF_GITHUB_ASSETS
 
 # General targets
 
+# "make" on its own only builds. Writing to the device is always an explicit
+# step: "make install" (alias of "make flash"), "make flashmonitor" or
+# "make quickflash".
 .PHONY: all
-all: build flash
+all: build
 
 .PHONY: install
 install: flash
