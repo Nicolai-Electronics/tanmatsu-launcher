@@ -143,6 +143,7 @@ idf_component_register(
 		scd4x
 		esp_driver_tsens
 		esp_driver_usb_serial_jtag
+		esp_driver_uart
 		signature
 		${extra_requires}
 	INCLUDE_DIRS

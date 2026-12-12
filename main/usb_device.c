@@ -30,11 +30,64 @@ void usb_resume_log_output(void) {
     }
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_ESP_CONSOLE_UART)
+
+#include <string.h>
+
+#define LISTENER_TASK_STACK_SIZE 4096
+#define LINE_BUFFER_SIZE         32
+
+static const char TOKEN_BADGELINK[] = "BADGELINK";
+
+static const char TOKEN_BADGESERIAL[] = "BADGESERIAL";
+static const char ACK_BADGESERIAL[]   = "OK switching to badgelink over debug mode\r\n";
+
+typedef enum {
+    SERIAL_TOKEN_NONE = 0,
+    SERIAL_TOKEN_BADGELINK,
+    SERIAL_TOKEN_BADGESERIAL,
+} serial_token_t;
+
+typedef struct {
+    char   line[LINE_BUFFER_SIZE];
+    size_t len;
+} serial_line_t;
+
+// Scan received console bytes for a token on a line of its own. Stops right after the first token found;
+// *consumed is set to the number of bytes processed so the caller can hand the remainder to BadgeLink.
+static serial_token_t serial_scan_for_token(serial_line_t* state, const uint8_t* data, size_t len, size_t* consumed) {
+    for (size_t i = 0; i < len; i++) {
+        char c = (char)data[i];
+        if ((c == '\r') || (c == '\n') || (c == '\0')) {
+            state->line[state->len] = '\0';
+            state->len              = 0;
+            serial_token_t token    = SERIAL_TOKEN_NONE;
+            if (strcmp(state->line, TOKEN_BADGELINK) == 0) {
+                token = SERIAL_TOKEN_BADGELINK;
+            } else if (strcmp(state->line, TOKEN_BADGESERIAL) == 0) {
+                token = SERIAL_TOKEN_BADGESERIAL;
+            }
+            if (token != SERIAL_TOKEN_NONE) {
+                *consumed = i + 1;
+                return token;
+            }
+        } else if (state->len < sizeof(state->line) - 1) {
+            state->line[state->len++] = c;
+        } else {
+            // Line exceeded buffer; drop it and resync on the next line terminator.
+            state->len = 0;
+        }
+    }
+    *consumed = len;
+    return SERIAL_TOKEN_NONE;
+}
+
+#endif
+
 #if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S3)
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include "badgelink.h"
 #include "bsp/device.h"
 #include "driver/usb_serial_jtag.h"
@@ -199,14 +252,7 @@ const tusb_desc_webusb_url_t desc_url = {.bLength         = 3 + sizeof(URL) - 1,
                                          .bScheme         = 1,  // 0: http, 1: https
                                          .url             = URL};
 
-#define LISTENER_TASK_STACK_SIZE 4096
-#define LINE_BUFFER_SIZE         32
-
-static const char TOKEN_BADGELINK[] = "BADGELINK";
-static const char ACK_BADGELINK[]   = "OK switching to badgelink mode\r\n";
-
-static const char TOKEN_BADGESERIAL[] = "BADGESERIAL";
-static const char ACK_BADGESERIAL[]   = "OK switching to badgelink over debug mode\r\n";
+static const char ACK_BADGELINK[] = "OK switching to badgelink mode\r\n";
 
 static void usb_debug_listener_task(void* pvParameters) {
     usb_serial_jtag_driver_config_t config = {
@@ -222,51 +268,40 @@ static void usb_debug_listener_task(void* pvParameters) {
 
     ESP_LOGI(TAG, "USB debug listener task started");
 
-    char   line[LINE_BUFFER_SIZE];
-    size_t line_len = 0;
+    serial_line_t line = {0};
 
     while (true) {
         uint8_t buffer[256];
         int     n = usb_serial_jtag_read_bytes(buffer, sizeof(buffer), portMAX_DELAY);
-        if (bsp_usb_device_mode_get() == BSP_USB_MODE_DEBUG) {
-            bool badgelink_over_debug_trigger = false;
-            if (real_log_printf == NULL) {  // Log is enabled
-                for (int i = 0; i < n; i++) {
-                    char c = (char)buffer[i];
-                    if ((c == '\r') || (c == '\n')) {
-                        line[line_len] = '\0';
-                        if (strcmp(line, TOKEN_BADGELINK) == 0) {
-                            usb_serial_jtag_write_bytes((const uint8_t*)ACK_BADGELINK, strlen(ACK_BADGELINK),
-                                                        pdMS_TO_TICKS(100));
-                            ESP_LOGI(TAG, "Switching to BadgeLink USB mode");
-                            bsp_usb_device_mode_set(BSP_USB_MODE_DEVICE);
-                            // Peripheral is now off-bus; reads will block until the
-                            // user switches back to BSP_USB_MODE_DEBUG via the home menu.
-                        } else if (strcmp(line, TOKEN_BADGESERIAL) == 0) {
-                            usb_serial_jtag_write_bytes((const uint8_t*)ACK_BADGESERIAL, strlen(ACK_BADGESERIAL),
-                                                        pdMS_TO_TICKS(100));
-                            ESP_LOGI(TAG, "Switching to BadgeLink DEBUG mode");
-                            badgelink_over_debug_trigger = true;
-                        }
-                        line_len = 0;
-                    } else if (line_len < sizeof(line) - 1) {
-                        line[line_len++] = c;
-                    } else {
-                        // Line exceeded buffer; drop it and resync on the next newline.
-                        line_len = 0;
-                    }
-                }
+        if ((n <= 0) || (bsp_usb_device_mode_get() != BSP_USB_MODE_DEBUG)) {
+            continue;
+        }
 
-                if (!badgelink_over_debug_trigger) {
-                    continue;
-                }
-
+        size_t offset = 0;
+        while ((real_log_printf == NULL) && (offset < (size_t)n)) {  // Log is enabled
+            size_t         consumed  = 0;
+            serial_token_t token     = serial_scan_for_token(&line, &buffer[offset], n - offset, &consumed);
+            offset                  += consumed;
+            if (token == SERIAL_TOKEN_BADGELINK) {
+                usb_serial_jtag_write_bytes((const uint8_t*)ACK_BADGELINK, strlen(ACK_BADGELINK), pdMS_TO_TICKS(100));
+                ESP_LOGI(TAG, "Switching to BadgeLink USB mode");
+                bsp_usb_device_mode_set(BSP_USB_MODE_DEVICE);
+                // Peripheral is now off-bus; reads will block until the
+                // user switches back to BSP_USB_MODE_DEBUG via the home menu.
+                offset = n;
+            } else if (token == SERIAL_TOKEN_BADGESERIAL) {
+                usb_serial_jtag_write_bytes((const uint8_t*)ACK_BADGESERIAL, strlen(ACK_BADGESERIAL),
+                                            pdMS_TO_TICKS(100));
+                ESP_LOGI(TAG, "Switching to BadgeLink DEBUG mode");
                 // Switch over to badgelink over debug mode by disabling log output
                 fflush(stdout);
                 usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));
                 usb_suspend_log_output();
             }
-            badgelink_rxdata_cb(buffer, n);
+        }
+
+        if ((real_log_printf != NULL) && (offset < (size_t)n)) {
+            badgelink_rxdata_cb(&buffer[offset], n - offset);
         }
     }
 }
@@ -439,6 +474,93 @@ void usb_send_data(uint8_t const* data, size_t len) {
             usb_serial_jtag_write_bytes(&data[len - remaining_size], xfer_size, portMAX_DELAY);
             remaining_size -= xfer_size;
         }
+    }
+}
+
+#elif defined(CONFIG_ESP_CONSOLE_UART)
+
+// Targets without a USB peripheral (e.g. ESP32) tunnel BadgeLink over the console UART instead,
+// enabled by sending "BADGESERIAL\n" to the console.
+
+#include <stdio.h>
+#include "badgelink.h"
+#include "driver/uart.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+static const char* TAG = "UART device";
+
+#define CONSOLE_UART        ((uart_port_t)CONFIG_ESP_CONSOLE_UART_NUM)
+#define UART_RX_BUFFER_SIZE 2048
+#define UART_TX_BUFFER_SIZE 4096
+
+static int console_uart_read(uint8_t* buffer, size_t size) {
+    int n = uart_read_bytes(CONSOLE_UART, buffer, 1, portMAX_DELAY);
+    if (n <= 0) {
+        return n;
+    }
+    size_t available = 0;
+    uart_get_buffered_data_len(CONSOLE_UART, &available);
+    if (available > size - 1) {
+        available = size - 1;
+    }
+    if (available > 0) {
+        int extra = uart_read_bytes(CONSOLE_UART, &buffer[1], available, 0);
+        if (extra > 0) {
+            n += extra;
+        }
+    }
+    return n;
+}
+
+static void uart_debug_listener_task(void* pvParameters) {
+    ESP_LOGI(TAG, "UART debug listener task started");
+
+    serial_line_t line = {0};
+
+    while (true) {
+        uint8_t buffer[256];
+        int     n = console_uart_read(buffer, sizeof(buffer));
+        if (n <= 0) {
+            continue;
+        }
+
+        size_t offset = 0;
+        while ((real_log_printf == NULL) && (offset < (size_t)n)) {  // Log is enabled
+            size_t         consumed  = 0;
+            serial_token_t token     = serial_scan_for_token(&line, &buffer[offset], n - offset, &consumed);
+            offset                  += consumed;
+            if (token == SERIAL_TOKEN_BADGESERIAL) {
+                uart_write_bytes(CONSOLE_UART, ACK_BADGESERIAL, strlen(ACK_BADGESERIAL));
+                ESP_LOGI(TAG, "Switching to BadgeLink over serial mode");
+                // Switch over to badgelink over serial mode by disabling log output
+                fflush(stdout);
+                uart_wait_tx_done(CONSOLE_UART, pdMS_TO_TICKS(100));
+                usb_suspend_log_output();
+            }
+        }
+
+        if ((real_log_printf != NULL) && (offset < (size_t)n)) {
+            badgelink_rxdata_cb(&buffer[offset], n - offset);
+        }
+    }
+}
+
+void usb_initialize(void) {
+    if (!uart_is_driver_installed(CONSOLE_UART)) {
+        esp_err_t res = uart_driver_install(CONSOLE_UART, UART_RX_BUFFER_SIZE, UART_TX_BUFFER_SIZE, 0, NULL, 0);
+        if (res != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to install console UART driver: %s", esp_err_to_name(res));
+            return;
+        }
+    }
+
+    xTaskCreate(uart_debug_listener_task, "UART debug listener", LISTENER_TASK_STACK_SIZE, NULL, 5, NULL);
+}
+
+void usb_send_data(uint8_t const* data, size_t len) {
+    if (real_log_printf != NULL) {  // Only while BadgeLink owns the console
+        uart_write_bytes(CONSOLE_UART, data, len);
     }
 }
 
