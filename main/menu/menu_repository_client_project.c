@@ -102,7 +102,7 @@ static bool appfs_app_incompatible_with_display(cJSON* application) {
         return false;
     }
     cJSON* bsp_version_obj = cJSON_GetObjectItem(application, "bsp_version");
-    int    bsp_version     = (bsp_version_obj != NULL && cJSON_IsNumber(bsp_version_obj)) ? bsp_version_obj->valueint : 0;
+    int    bsp_version = (bsp_version_obj != NULL && cJSON_IsNumber(bsp_version_obj)) ? bsp_version_obj->valueint : 0;
     return bsp_version < 2;
 #else
     (void)application;
@@ -229,11 +229,10 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, bool par
 
     if (!partial || icons) {
 #if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
+        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
 #else
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
@@ -319,12 +318,12 @@ static bool interpreter_available(const char* interpreter_slug) {
 }
 
 static const char* menu_repository_client_project_impl(pax_buf_t* buffer, gui_theme_t* theme, cJSON* wrapper,
-                                                        bool is_plugin, bool is_interpreter_install);
+                                                       bool is_plugin, bool is_interpreter_install);
 
 // Prompt user to install the interpreter using the standard project install dialog.
 // Must be called at a shallow stack depth — see the header comment for why.
 void menu_repository_client_prompt_install_interpreter(pax_buf_t* buffer, gui_theme_t* theme,
-                                                        const char* interpreter_slug) {
+                                                       const char* interpreter_slug) {
     char msg[128];
     snprintf(msg, sizeof(msg), "This app requires interpreter '%s'.\nInstall it?", interpreter_slug);
     message_dialog_return_type_t result = adv_dialog_yes_no(get_icon(ICON_HELP), "Interpreter needed", msg);
@@ -435,7 +434,7 @@ static bool execute_action(menu_repository_client_project_action_t action, cJSON
 }
 
 static const char* menu_repository_client_project_impl(pax_buf_t* buffer, gui_theme_t* theme, cJSON* wrapper,
-                                                        bool is_plugin, bool is_interpreter_install) {
+                                                       bool is_plugin, bool is_interpreter_install) {
     busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Rendering project...", true);
 
     cJSON* project = cJSON_GetObjectItem(wrapper, "project");
@@ -459,7 +458,7 @@ static const char* menu_repository_client_project_impl(pax_buf_t* buffer, gui_th
     render(buffer, theme, &menu, false, true, project, &constraints);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -481,11 +480,11 @@ static const char* menu_repository_client_project_impl(pax_buf_t* buffer, gui_th
                             case BSP_INPUT_NAVIGATION_KEY_RETURN:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
                             case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                void*       arg               = menu_get_callback_args(&menu, menu_get_position(&menu));
+                                void*       arg = menu_get_callback_args(&menu, menu_get_position(&menu));
                                 const char* needed_interpreter = NULL;
-                                bool installed = execute_action((menu_repository_client_project_action_t)arg, wrapper,
-                                                                 is_plugin, is_interpreter_install, &constraints,
-                                                                 &needed_interpreter);
+                                bool        installed =
+                                    execute_action((menu_repository_client_project_action_t)arg, wrapper, is_plugin,
+                                                   is_interpreter_install, &constraints, &needed_interpreter);
                                 if (installed) {
                                     menu_free(&menu);
                                     return needed_interpreter;

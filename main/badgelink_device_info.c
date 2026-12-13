@@ -32,8 +32,7 @@ bool badgelink_gather_device_info(badgelink_device_info_t* out) {
 
     radio_system_protocol_information_t radio_information = {0};
     if (radio_system_protocol_get_information(&radio_information) == ESP_OK) {
-        strlcpy(out->radio_firmware_version, radio_information.firmware_version,
-                sizeof(out->radio_firmware_version));
+        strlcpy(out->radio_firmware_version, radio_information.firmware_version, sizeof(out->radio_firmware_version));
     } else {
         strlcpy(out->radio_firmware_version, "Unknown", sizeof(out->radio_firmware_version));
     }
@@ -69,7 +68,7 @@ bool badgelink_gather_device_info(badgelink_device_info_t* out) {
             if (lora_get_status(lora_get_handle(), &lora_status) == ESP_OK) {
                 strlcpy(out->lora_module,
                         lora_status.chip_type == LORA_PROTOCOL_CHIP_SX1268 ? "E22-400M22S (SX1268)"
-                                                                            : "E22-900M22S (SX1262)",
+                                                                           : "E22-900M22S (SX1262)",
                         sizeof(out->lora_module));
             } else {
                 strlcpy(out->lora_module, "Unavailable", sizeof(out->lora_module));

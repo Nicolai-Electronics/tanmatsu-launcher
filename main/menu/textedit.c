@@ -11,9 +11,7 @@
 
 #if defined(GAMEPAD_UI)
 #define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_HOME " Back"}}), 1
-#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Delete"},      \
-                                                 {NULL, MCH2022_SYM_A " Type"}}), \
-                     2
+#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Delete"}, {NULL, MCH2022_SYM_A " Type"}}), 2
 #else
 #define FOOTER_LEFT  ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
 #define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, "⏎ Accept"}}), 1
@@ -44,7 +42,7 @@ void menu_textedit(pax_buf_t* buffer, gui_theme_t* theme, const char* title, cha
         while (1) {
             bool              force_flush = false;
             bsp_input_event_t event;
-            if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+            if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
                 switch (event.type) {
                     case INPUT_EVENT_TYPE_NAVIGATION: {
                         switch (event.args_navigation.key) {
@@ -131,7 +129,7 @@ void menu_textedit(pax_buf_t* buffer, gui_theme_t* theme, const char* title, cha
 
         while (1) {
             bsp_input_event_t event;
-            if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+            if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
                 switch (event.type) {
                     case INPUT_EVENT_TYPE_NAVIGATION: {
                         switch (event.args_navigation.key) {

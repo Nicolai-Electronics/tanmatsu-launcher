@@ -56,7 +56,7 @@ static void menu_run_internal(menu_t* menu, gui_element_icontext_t* header, size
         do_icons       = false;
 
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             if (event.type == INPUT_EVENT_TYPE_NAVIGATION && event.args_navigation.state) {
                 switch (event.args_navigation.key) {
                     case BSP_INPUT_NAVIGATION_KEY_ESC:

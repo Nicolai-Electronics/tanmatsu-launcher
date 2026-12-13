@@ -186,9 +186,8 @@ void render_base_screen_statusbar(pax_buf_t* buffer, gui_theme_t* theme, bool ba
     } else {
         header_right_count = 0;
     }
-    gui_screen_draw(buffer, theme, background, header || footer, footer, header_left, header_left_count,
-                    header_right, header_right_count, footer_left, footer_left_count, footer_right,
-                    footer_right_count);
+    gui_screen_draw(buffer, theme, background, header || footer, footer, header_left, header_left_count, header_right,
+                    header_right_count, footer_left, footer_left_count, footer_right, footer_right_count);
 
 #ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
     // Render plugin status widgets in the header area
@@ -234,7 +233,7 @@ void message_dialog(pax_buf_t* icon, const char* title, const char* message, con
     render(buffer, theme, position, icon, title, message, ADV_DIALOG_FOOTER_OK_TEXT((char*)action_text), false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -281,7 +280,7 @@ bsp_input_navigation_key_t adv_dialog(pax_buf_t* icon, const char* title, const 
     render(buffer, theme, position, icon, title, message, footer, footer_count, false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) return event.args_navigation.key;

@@ -1,9 +1,9 @@
 #pragma once
 
+#include "gamepad_ui.h"
 #include "gui_element_icontext.h"
 #include "gui_menu.h"
 #include "gui_style.h"
-#include "gamepad_ui.h"
 #include "pax_types.h"
 
 #if defined(GAMEPAD_UI)
@@ -13,7 +13,7 @@
 #define MENU_FOOTER_BACK       ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
 #define MENU_FOOTER_NAV_SELECT ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1
 #endif
-#define MENU_FOOTER_BACK_ONLY  MENU_FOOTER_BACK
+#define MENU_FOOTER_BACK_ONLY MENU_FOOTER_BACK
 
 // Calculate the standard menu content area from theme and buffer
 pax_vec2_t menu_calc_position(pax_buf_t* buffer, gui_theme_t* theme);

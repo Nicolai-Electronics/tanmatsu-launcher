@@ -789,7 +789,8 @@ bool plugin_manager_start_service(plugin_context_t* ctx) {
     ctx->task_running   = false;
 
     // Allocate task stack and TCB - we own this memory, no cleanup race with FreeRTOS
-    ctx->task_stack = heap_caps_malloc(SERVICE_TASK_STACK_SIZE * sizeof(StackType_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    ctx->task_stack =
+        heap_caps_malloc(SERVICE_TASK_STACK_SIZE * sizeof(StackType_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (ctx->task_stack == NULL) {
         ESP_LOGE(TAG, "Failed to allocate task stack");
         return false;

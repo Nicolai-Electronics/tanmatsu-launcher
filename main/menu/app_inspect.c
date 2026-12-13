@@ -19,20 +19,15 @@
 #include "pax_types.h"
 
 #if defined(GAMEPAD_UI)
-#define FOOTER_LEFT_CACHE \
-    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"},     \
-                                {NULL, MCH2022_SYM_START " Cache"}, \
-                                {NULL, MCH2022_SYM_A " Start"}}),   \
+#define FOOTER_LEFT_CACHE                                                                                    \
+    ((gui_element_icontext_t[]){                                                                             \
+        {NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_START " Cache"}, {NULL, MCH2022_SYM_A " Start"}}), \
         3
-#define FOOTER_LEFT_UNCACHE \
-    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"},       \
-                                {NULL, MCH2022_SYM_START " Uncache"}, \
-                                {NULL, MCH2022_SYM_A " Start"}}),    \
+#define FOOTER_LEFT_UNCACHE                                                                                    \
+    ((gui_element_icontext_t[]){                                                                               \
+        {NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_START " Uncache"}, {NULL, MCH2022_SYM_A " Start"}}), \
         3
-#define FOOTER_LEFT_PLAIN \
-    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, \
-                                {NULL, MCH2022_SYM_A " Start"}}),   \
-        2
+#define FOOTER_LEFT_PLAIN ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_A " Start"}}), 2
 #define FOOTER_LEFT_CACHE_MOVE   FOOTER_LEFT_CACHE
 #define FOOTER_LEFT_UNCACHE_MOVE FOOTER_LEFT_UNCACHE
 #else
@@ -209,7 +204,7 @@ bool menu_app_inspect(pax_buf_t* buffer, gui_theme_t* theme, app_t* app) {
 
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -226,8 +221,7 @@ bool menu_app_inspect(pax_buf_t* buffer, gui_theme_t* theme, app_t* app) {
                                 render(buffer, theme, position, false, false, app, can_move);
                                 break;
                             case BSP_INPUT_NAVIGATION_KEY_F3:
-                            case BSP_INPUT_NAVIGATION_KEY_MENU:
-                            {
+                            case BSP_INPUT_NAVIGATION_KEY_MENU: {
                                 if (!app_has_install_dir(app)) {
                                     break;
                                 }
@@ -266,8 +260,7 @@ bool menu_app_inspect(pax_buf_t* buffer, gui_theme_t* theme, app_t* app) {
                                 break;
                             }
                             case BSP_INPUT_NAVIGATION_KEY_F4:
-                            case BSP_INPUT_NAVIGATION_KEY_START:
-                            {
+                            case BSP_INPUT_NAVIGATION_KEY_START: {
                                 if (app->executable_type != EXECUTABLE_TYPE_APPFS) break;
                                 if (app->executable_appfs_fd != APPFS_INVALID_FD && app_mgmt_can_uncache(app->slug)) {
                                     // Cached → uncache
@@ -309,8 +302,7 @@ bool menu_app_inspect(pax_buf_t* buffer, gui_theme_t* theme, app_t* app) {
                                 break;
                             }
                             case BSP_INPUT_NAVIGATION_KEY_F5:
-                            case BSP_INPUT_NAVIGATION_KEY_SELECT:
-                            {
+                            case BSP_INPUT_NAVIGATION_KEY_SELECT: {
                                 message_dialog_return_type_t msg_ret = adv_dialog_yes_no(
                                     get_icon(ICON_HELP), "Delete App", "Do you really want to delete the app?");
                                 if (msg_ret == MSG_DIALOG_RETURN_OK) {

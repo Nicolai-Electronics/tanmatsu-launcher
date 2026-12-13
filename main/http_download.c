@@ -171,8 +171,8 @@ bool http_session_download_ram(http_session_t session, const char* url, uint8_t*
         session->info.callback_text = saved_callback_text;
 
         esp_http_client_set_url(session->client, url);
-        esp_err_t err         = esp_http_client_perform(session->client);
-        int       status_code = esp_http_client_get_status_code(session->client);
+        esp_err_t err             = esp_http_client_perform(session->client);
+        int       status_code     = esp_http_client_get_status_code(session->client);
         session->last_err         = err;
         session->last_status_code = status_code;
 
@@ -224,8 +224,8 @@ bool http_session_post_ram(http_session_t session, const char* url, const char* 
     esp_http_client_set_method(session->client, HTTP_METHOD_POST);
     esp_http_client_set_header(session->client, "Content-Type", content_type);
     esp_http_client_set_post_field(session->client, body, body_length);
-    esp_err_t err         = esp_http_client_perform(session->client);
-    int       status_code = esp_http_client_get_status_code(session->client);
+    esp_err_t err             = esp_http_client_perform(session->client);
+    int       status_code     = esp_http_client_get_status_code(session->client);
     session->last_err         = err;
     session->last_status_code = status_code;
 
@@ -272,8 +272,8 @@ bool http_session_download_file(http_session_t session, const char* url, const c
         session->info.callback_text = saved_callback_text;
 
         esp_http_client_set_url(session->client, url);
-        esp_err_t err         = esp_http_client_perform(session->client);
-        int       status_code = esp_http_client_get_status_code(session->client);
+        esp_err_t err             = esp_http_client_perform(session->client);
+        int       status_code     = esp_http_client_get_status_code(session->client);
         session->last_err         = err;
         session->last_status_code = status_code;
         fastclose(fd);

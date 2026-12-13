@@ -1,9 +1,9 @@
 #pragma once
 
 #include "bsp/input.h"
+#include "gamepad_ui.h"
 #include "gui_element_icontext.h"
 #include "gui_style.h"
-#include "gamepad_ui.h"
 #include "pax_types.h"
 
 typedef enum {
@@ -31,18 +31,15 @@ message_dialog_return_type_t adv_dialog_yes_no(pax_buf_t* icon, const char* titl
 message_dialog_return_type_t adv_dialog_yes_no_cancel(pax_buf_t* icon, const char* title, const char* message);
 
 #if defined(GAMEPAD_UI)
-#define ADV_DIALOG_FOOTER_OK ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " OK"}}), 1
-#define ADV_DIALOG_FOOTER_GOBACK \
-    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
+#define ADV_DIALOG_FOOTER_OK     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " OK"}}), 1
+#define ADV_DIALOG_FOOTER_GOBACK ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
 #define ADV_DIALOG_FOOTER_YES_NO \
     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Yes"}, {NULL, MCH2022_SYM_B " No"}}), 2
-#define ADV_DIALOG_FOOTER_YES_NO_CANCEL                                                        \
-    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Yes"},                                   \
-                                {NULL, MCH2022_SYM_B " No"},                                    \
-                                {NULL, MCH2022_SYM_MENU " Cancel"}}),                           \
+#define ADV_DIALOG_FOOTER_YES_NO_CANCEL                                                                  \
+    ((gui_element_icontext_t[]){                                                                         \
+        {NULL, MCH2022_SYM_A " Yes"}, {NULL, MCH2022_SYM_B " No"}, {NULL, MCH2022_SYM_MENU " Cancel"}}), \
         3
-#define ADV_DIALOG_FOOTER_OK_TEXT(...) \
-    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " "}, {NULL, __VA_ARGS__}}), 2
+#define ADV_DIALOG_FOOTER_OK_TEXT(...) ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " "}, {NULL, __VA_ARGS__}}), 2
 #else
 #define ADV_DIALOG_FOOTER_OK ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "OK"}}), 2
 #define ADV_DIALOG_FOOTER_GOBACK \

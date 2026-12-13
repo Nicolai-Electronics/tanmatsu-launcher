@@ -324,9 +324,9 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
 
     if (!partial || icons) {
 #if defined(GAMEPAD_UI)
-        gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Details"},
-                                                 {NULL, MCH2022_SYM_SELECT " Remove"}};
-        gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Start"}};
+        gui_element_icontext_t footer_left[]           = {{NULL, MCH2022_SYM_MENU " Details"},
+                                                          {NULL, MCH2022_SYM_SELECT " Remove"}};
+        gui_element_icontext_t footer_right[]          = {{NULL, MCH2022_SYM_A " Start"}};
         gui_element_icontext_t header_left_favorites[] = {{get_icon(ICON_FAVORITE), "Favorite apps"}};
         gui_element_icontext_t header_left[]           = {{get_icon(ICON_APPS), "Apps"}};
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
@@ -351,8 +351,8 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
                 action_text = "⏎ Start app";
                 break;
         }
-        snprintf(footer_right_text, sizeof(footer_right_text), "AppFS: %u%% | %s", total_kb == 0 ? 100 : (100 - (free_kb * 100 / total_kb)),
-                 action_text);
+        snprintf(footer_right_text, sizeof(footer_right_text), "AppFS: %u%% | %s",
+                 total_kb == 0 ? 100 : (100 - (free_kb * 100 / total_kb)), action_text);
         gui_element_icontext_t footer_right[] = {{NULL, footer_right_text}};
 
         gui_element_icontext_t footer_left[6] = {
@@ -454,7 +454,7 @@ void menu_apps(bool favorites_only) {
         bool refresh = false;
         while (!refresh) {
             bsp_input_event_t event;
-            if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+            if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
                 switch (event.type) {
                     case INPUT_EVENT_TYPE_NAVIGATION: {
                         if (event.args_navigation.state) {
@@ -607,9 +607,8 @@ void menu_apps(bool favorites_only) {
                                     void*  arg = menu_get_callback_args(&menu, menu_get_position(&menu));
                                     app_t* app = (app_t*)arg;
                                     if (app != NULL) {
-                                        message_dialog_return_type_t msg_ret =
-                                            adv_dialog_yes_no(get_icon(ICON_HELP), "Delete App",
-                                                              "Do you really want to delete the app?");
+                                        message_dialog_return_type_t msg_ret = adv_dialog_yes_no(
+                                            get_icon(ICON_HELP), "Delete App", "Do you really want to delete the app?");
                                         if (msg_ret == MSG_DIALOG_RETURN_OK) {
                                             app_favorite_set(app->slug, false);
                                             esp_err_t res_int =

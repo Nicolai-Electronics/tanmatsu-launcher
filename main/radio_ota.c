@@ -150,7 +150,7 @@ esp_err_t radio_ota_update(void) {
     cJSON* instructions_json = cJSON_ParseWithLength((const char*)instructions_data, instructions_size);
 
     ota_step_t steps[RADIO_OTA_MAX_STEPS] = {0};
-    int        step_count                = cJSON_GetArraySize(instructions_json);
+    int        step_count                 = cJSON_GetArraySize(instructions_json);
 
     if (step_count < 1) {
         http_session_end(session);
@@ -165,8 +165,8 @@ esp_err_t radio_ota_update(void) {
         http_session_end(session);
         cJSON_Delete(instructions_json);
         free(instructions_data);
-        message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Downloaded instructions were invalid (too many steps)",
-                       "Quit");
+        message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update",
+                       "Downloaded instructions were invalid (too many steps)", "Quit");
         return ESP_FAIL;
     }
 

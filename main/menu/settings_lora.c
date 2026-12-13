@@ -45,11 +45,10 @@ static void render(menu_t* menu, bool partial, bool icons) {
 
     if (!partial || icons) {
 #if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa radio"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa radio"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
 #else
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
@@ -295,7 +294,7 @@ void menu_settings_lora(void) {
     render(&menu, false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {

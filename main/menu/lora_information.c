@@ -22,9 +22,8 @@ static const char TAG[] = "LoRa information menu";
 extern lora_handle_t* lora_get_handle(void);
 
 #if defined(GAMEPAD_UI)
-#define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, \
-                                                 {NULL, MCH2022_SYM_SELECT " Store offset"}}), \
-                     2
+#define FOOTER_LEFT \
+    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_SELECT " Store offset"}}), 2
 #else
 #define FOOTER_LEFT                                                                                    \
     ((gui_element_icontext_t[]){                                                                       \

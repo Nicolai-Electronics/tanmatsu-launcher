@@ -616,7 +616,8 @@ void app_main(void) {
                         snprintf(text, sizeof(text), "Starting %s in %u... Press X (F1) to cancel", autostart_slug, i);
                         startup_dialog(text);
                         bsp_input_event_t event;
-                        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+                        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) ==
+                            pdTRUE) {
                             if (i < 3) i = 3;  // Reset counter on event
                             if (event.type == INPUT_EVENT_TYPE_NAVIGATION &&
                                 (event.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_F1 ||

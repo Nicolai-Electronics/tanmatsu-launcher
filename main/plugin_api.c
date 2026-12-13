@@ -30,8 +30,14 @@ static const char* TAG = "plugin_api";
 // Mutex for protecting plugin API registries during concurrent access
 static SemaphoreHandle_t plugin_api_mutex = NULL;
 
-#define PLUGIN_API_LOCK()   do { if (plugin_api_mutex) xSemaphoreTake(plugin_api_mutex, portMAX_DELAY); } while (0)
-#define PLUGIN_API_UNLOCK() do { if (plugin_api_mutex) xSemaphoreGive(plugin_api_mutex); } while (0)
+#define PLUGIN_API_LOCK()                                                      \
+    do {                                                                       \
+        if (plugin_api_mutex) xSemaphoreTake(plugin_api_mutex, portMAX_DELAY); \
+    } while (0)
+#define PLUGIN_API_UNLOCK()                                     \
+    do {                                                        \
+        if (plugin_api_mutex) xSemaphoreGive(plugin_api_mutex); \
+    } while (0)
 
 // ============================================
 // Status Widget Registry
@@ -248,11 +254,11 @@ int asp_plugin_input_hook_register(plugin_context_t* ctx, plugin_input_hook_fn c
     int hook_index = -1;
     for (int i = 0; i < MAX_PLUGIN_INPUT_HOOKS; i++) {
         if (!plugin_input_hooks[i].in_use) {
-            hook_index                          = i;
-            plugin_input_hooks[i].in_use        = true;
-            plugin_input_hooks[i].callback      = NULL;
-            plugin_input_hooks[i].user_data     = NULL;
-            plugin_input_hooks[i].owner         = NULL;
+            hook_index                      = i;
+            plugin_input_hooks[i].in_use    = true;
+            plugin_input_hooks[i].callback  = NULL;
+            plugin_input_hooks[i].user_data = NULL;
+            plugin_input_hooks[i].owner     = NULL;
             break;
         }
     }

@@ -34,11 +34,11 @@ typedef enum {
 static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons) {
     if (!partial || icons) {
 #if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Exit"},
-                                                                 {NULL, MCH2022_SYM_START " Save"}}),
-                                     2, ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+        render_base_screen_statusbar(
+            buffer, theme, !partial, !partial || icons, !partial,
+            ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Exit"}, {NULL, MCH2022_SYM_START " Save"}}), 2,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
 #else
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
                                      ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}), 1,
@@ -190,10 +190,10 @@ static void edit_authmode(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, m
     bool partial = false;
     while (1) {
 #if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(
-            buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Security"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
+        render_base_screen_statusbar(buffer, theme, !partial, true, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Security"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
 #else
         render_base_screen_statusbar(
             buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Security"}}), 1,
@@ -204,7 +204,7 @@ static void edit_authmode(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, m
         display_blit_buffer(buffer);
         partial = true;
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -291,10 +291,10 @@ static void edit_phase2(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, men
     bool partial = false;
     while (1) {
 #if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(
-            buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Phase 2"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
+        render_base_screen_statusbar(buffer, theme, !partial, true, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Phase 2"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
 #else
         render_base_screen_statusbar(
             buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Phase 2"}}), 1,
@@ -305,7 +305,7 @@ static void edit_phase2(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, men
         display_blit_buffer(buffer);
         partial = true;
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -398,7 +398,7 @@ bool menu_wifi_edit(pax_buf_t* buffer, gui_theme_t* theme, uint8_t index, bool n
     render(buffer, theme, &menu, position, false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
