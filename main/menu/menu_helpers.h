@@ -3,10 +3,10 @@
 #include "gui_element_icontext.h"
 #include "gui_menu.h"
 #include "gui_style.h"
-#include "mch2022_ui.h"
+#include "gamepad_ui.h"
 #include "pax_types.h"
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
 #define MENU_FOOTER_BACK       ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
 #define MENU_FOOTER_NAV_SELECT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1
 #else

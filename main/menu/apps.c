@@ -323,7 +323,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
     }
 
     if (!partial || icons) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Details"},
                                                  {NULL, MCH2022_SYM_SELECT " Remove"}};
         gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Start"}};

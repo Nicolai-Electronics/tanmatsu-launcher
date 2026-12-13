@@ -3,7 +3,7 @@
 #include "bsp/input.h"
 #include "gui_element_icontext.h"
 #include "gui_style.h"
-#include "mch2022_ui.h"
+#include "gamepad_ui.h"
 #include "pax_types.h"
 
 typedef enum {
@@ -30,7 +30,7 @@ message_dialog_return_type_t adv_dialog_ok(pax_buf_t* icon, const char* title, c
 message_dialog_return_type_t adv_dialog_yes_no(pax_buf_t* icon, const char* title, const char* message);
 message_dialog_return_type_t adv_dialog_yes_no_cancel(pax_buf_t* icon, const char* title, const char* message);
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
 #define ADV_DIALOG_FOOTER_OK ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " OK"}}), 1
 #define ADV_DIALOG_FOOTER_GOBACK \
     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1

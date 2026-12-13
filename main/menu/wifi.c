@@ -60,7 +60,7 @@ static bool populate_menu_from_wifi_entries(menu_t* menu) {
 static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons,
                    bool loading, bool connected) {
     if (!partial || icons) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_START " Scan"}};
         gui_element_icontext_t footer_right[] = {
             {NULL, MCH2022_SYM_A " Edit"},

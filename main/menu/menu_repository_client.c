@@ -540,7 +540,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, const ch
     }
 
     if (!partial || icons) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         gui_element_icontext_t footer_left[2];
         int                    footer_left_count = 0;
         footer_left[footer_left_count++]         = (gui_element_icontext_t){NULL, MCH2022_SYM_B " Back"};

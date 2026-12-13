@@ -1,6 +1,7 @@
 #pragma once
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(CONFIG_BSP_TARGET_MCH2022) || defined(CONFIG_BSP_TARGET_KAMI)
+#define GAMEPAD_UI
 
 #define MCH2022_SYM_A "\U0001F170"
 #define MCH2022_SYM_B "\U0001F171"

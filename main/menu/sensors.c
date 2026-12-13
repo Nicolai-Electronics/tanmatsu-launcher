@@ -24,7 +24,7 @@ static uint16_t       scd4x_co2         = 0;
 static float          scd4x_temperature = 0;
 static float          scd4x_humidity    = 0;
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
 #define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
 #else
 #define FOOTER_LEFT  ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2

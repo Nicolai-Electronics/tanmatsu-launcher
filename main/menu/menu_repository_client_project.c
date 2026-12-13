@@ -228,7 +228,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, bool par
     int footer_height = theme->footer.height + (theme->footer.vertical_margin * 2);
 
     if (!partial || icons) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}), 1,

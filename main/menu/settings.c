@@ -110,6 +110,11 @@ void menu_settings(void) {
     menu_insert_item_icon(&menu, "Update firmware", NULL, (void*)ACTION_FIRMWARE_UPDATE, -1,
                           get_icon(ICON_SYSTEM_UPDATE));
 
+#if defined(CONFIG_BSP_TARGET_KAMI)
+    menu_run_list(&menu, ((gui_element_icontext_t[]){{get_icon(ICON_SETTINGS), "Settings"}}), 1, MENU_FOOTER_BACK,
+                  MENU_FOOTER_NAV_SELECT, on_action, NULL, true);
+#else
     menu_run_grid(&menu, ((gui_element_icontext_t[]){{get_icon(ICON_SETTINGS), "Settings"}}), 1, MENU_FOOTER_BACK,
                   MENU_FOOTER_NAV_SELECT, on_action, NULL, true);
+#endif
 }

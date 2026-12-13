@@ -18,7 +18,7 @@
 #include "pax_text.h"
 #include "pax_types.h"
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
 #define FOOTER_LEFT_CACHE \
     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"},     \
                                 {NULL, MCH2022_SYM_START " Cache"}, \

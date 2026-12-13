@@ -23,7 +23,7 @@
 #include "repository_client.h"
 #include "wifi_connection.h"
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
 #define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
 #define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1
 #else
@@ -77,7 +77,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, const ch
 
         char* header_title = "Repository";
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
                                      ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}), 1,
                                      FOOTER_LEFT, FOOTER_RIGHT);

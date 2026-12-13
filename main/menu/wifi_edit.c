@@ -33,7 +33,7 @@ typedef enum {
 
 static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons) {
     if (!partial || icons) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
                                      ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}), 1,
                                      ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Exit"},
@@ -189,7 +189,7 @@ static void edit_authmode(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, m
 
     bool partial = false;
     while (1) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         render_base_screen_statusbar(
             buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Security"}}), 1,
             ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
@@ -290,7 +290,7 @@ static void edit_phase2(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, men
 
     bool partial = false;
     while (1) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         render_base_screen_statusbar(
             buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Phase 2"}}), 1,
             ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,

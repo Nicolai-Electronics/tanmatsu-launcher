@@ -9,7 +9,7 @@
 #include "pax_gfx.h"
 #include "pax_types.h"
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
 #define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_HOME " Back"}}), 1
 #define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Delete"},      \
                                                  {NULL, MCH2022_SYM_A " Type"}}), \

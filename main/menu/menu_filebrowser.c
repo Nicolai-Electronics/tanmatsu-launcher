@@ -19,7 +19,7 @@ static void render(menu_t* menu, pax_vec2_t position, bool partial, bool icons, 
     gui_theme_t* theme  = get_theme();
 
     if (!partial || icons) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_SD_CARD), (char*)title}}), 1,

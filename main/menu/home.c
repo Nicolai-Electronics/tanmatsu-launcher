@@ -168,7 +168,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
                    bool provisioned, bool name_match) {
     if (!partial || icons) {
 
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Settings"}};
         gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
 #else
@@ -185,7 +185,11 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
                                      sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
                                      sizeof(footer_right) / sizeof(footer_right[0]));
     }
+#if defined(CONFIG_BSP_TARGET_KAMI)
+    menu_render(buffer, menu, position, theme, partial);
+#else
     menu_render_grid(buffer, menu, position, theme, partial);
+#endif
 
     if (wifi_stack_get_task_done()) {
         if (pax_buf_get_height(buffer) >= 480) {

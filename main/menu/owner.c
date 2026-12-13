@@ -117,7 +117,7 @@ static void render(menu_t* menu, bool partial, bool icons) {
     menu_setting_t setting = (menu_setting_t)menu_get_callback_args(menu, menu_get_position(menu));
 
     if (!partial || icons) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_BADGE), "Owner"}}), 1,
@@ -193,12 +193,12 @@ void menu_settings_owner(void) {
                                         edit_nickname(&menu);
                                         break;
                                     case SETTING_BIRTHDAY_DAY:
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
                                         edit_birthday_day(&menu, true);
 #endif
                                         break;
                                     case SETTING_BIRTHDAY_MONTH:
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
                                         edit_birthday_month(&menu, true);
 #endif
                                         break;

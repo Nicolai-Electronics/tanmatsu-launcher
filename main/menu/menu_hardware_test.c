@@ -157,7 +157,7 @@ static void render(menu_t* menu, bool partial, bool icons) {
     pax_vec2_t position = menu_calc_position(buffer, theme);
 
     if (!partial || icons) {
-#if defined(CONFIG_BSP_TARGET_MCH2022)
+#if defined(GAMEPAD_UI)
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_BUG_REPORT), "Hardware test"}}), 1,
