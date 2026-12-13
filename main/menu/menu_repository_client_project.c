@@ -228,11 +228,19 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, bool par
     int footer_height = theme->footer.height + (theme->footer.vertical_margin * 2);
 
     if (!partial || icons) {
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        render_base_screen_statusbar(
+            buffer, theme, !partial, !partial || icons, !partial,
+            ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
+#else
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}), 1,
             ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2,
             ((gui_element_icontext_t[]){{NULL, "← / → | ⏎ Select"}}), 1);
+#endif
     }
 
     // Description
@@ -459,6 +467,7 @@ static const char* menu_repository_client_project_impl(pax_buf_t* buffer, gui_th
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 menu_free(&menu);
                                 return NULL;
                             case BSP_INPUT_NAVIGATION_KEY_LEFT:

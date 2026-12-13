@@ -168,16 +168,22 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
                    bool provisioned, bool name_match) {
     if (!partial || icons) {
 
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Settings"}};
+        gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#else
         gui_element_icontext_t footer_left[] = {{get_icon(ICON_F2), "Tools"},
                                                 {get_icon(ICON_F3), "Information"},
                                                 {get_icon(ICON_F5), "Settings"},
                                                 {get_icon(ICON_F6), "USB mode"}};
 
         gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ / ← / → | ⏎ Select"}};
+#endif
 
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_HOME), "Home"}}), 1, footer_left, 4,
-                                     footer_right, 1);
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_HOME), "Home"}}), 1, footer_left,
+                                     sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
+                                     sizeof(footer_right) / sizeof(footer_right[0]));
     }
     menu_render_grid(buffer, menu, position, theme, partial);
 

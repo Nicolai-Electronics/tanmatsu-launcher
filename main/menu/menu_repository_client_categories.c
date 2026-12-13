@@ -23,8 +23,13 @@
 #include "repository_client.h"
 #include "wifi_connection.h"
 
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+#define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
+#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1
+#else
 #define FOOTER_LEFT  ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
 #define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1
+#endif
 
 extern bool wifi_stack_get_initialized(void);
 
@@ -72,6 +77,11 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, const ch
 
         char* header_title = "Repository";
 
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}), 1,
+                                     FOOTER_LEFT, FOOTER_RIGHT);
+#else
         {
             gui_element_icontext_t footer_left[5];
             int                    footer_left_count = 0;
@@ -83,6 +93,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, const ch
                                          footer_left, footer_left_count,
                                          ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Load projects"}}), 1);
         }
+#endif
     }
     menu_render(buffer, menu, position, theme, partial);
     display_blit_buffer(buffer);
@@ -143,6 +154,7 @@ void menu_repository_client_categories(void) {
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 free_repository_data_json(&categories);
                                 menu_free(&menu);
                                 return;

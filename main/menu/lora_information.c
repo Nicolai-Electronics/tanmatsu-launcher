@@ -21,10 +21,16 @@ static const char TAG[] = "LoRa information menu";
 
 extern lora_handle_t* lora_get_handle(void);
 
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+#define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, \
+                                                 {NULL, MCH2022_SYM_SELECT " Store offset"}}), \
+                     2
+#else
 #define FOOTER_LEFT                                                                                    \
     ((gui_element_icontext_t[]){                                                                       \
         {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}, {get_icon(ICON_F4), "Store offset"}}), \
         3
+#endif
 #define FOOTER_RIGHT NULL, 0
 #define TEXT_FONT    pax_font_sky_mono
 #define TEXT_SIZE    18
@@ -257,9 +263,11 @@ void menu_lora_information(void) {
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
                                 return;
                             case BSP_INPUT_NAVIGATION_KEY_F4:
+                            case BSP_INPUT_NAVIGATION_KEY_SELECT:
                                 store_offset();
                                 break;
                             case BSP_INPUT_NAVIGATION_KEY_F6:
+                            case BSP_INPUT_NAVIGATION_KEY_MENU:
                                 test_tx();
                                 break;
                             default:

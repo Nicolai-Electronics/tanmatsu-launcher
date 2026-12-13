@@ -323,6 +323,17 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
     }
 
     if (!partial || icons) {
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Details"},
+                                                 {NULL, MCH2022_SYM_SELECT " Remove"}};
+        gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Start"}};
+        gui_element_icontext_t header_left_favorites[] = {{get_icon(ICON_FAVORITE), "Favorite apps"}};
+        gui_element_icontext_t header_left[]           = {{get_icon(ICON_APPS), "Apps"}};
+        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
+                                     favorites_only ? header_left_favorites : header_left, 1, footer_left,
+                                     sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
+                                     sizeof(footer_right) / sizeof(footer_right[0]));
+#else
         // Build dynamic footer right with AppFS free space
         char   footer_right_text[80];
         size_t free_kb  = appfsGetFreeMem() / 1024;
@@ -401,6 +412,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
                                      favorites_only ? header_left_favorites : header_left, 1, footer_left,
                                      footer_left_length, footer_right, 1);
+#endif
     }
     menu_render(buffer, menu, position, theme, partial);
 
@@ -518,7 +530,8 @@ void menu_apps(bool favorites_only) {
                                     render(buffer, theme, &menu, position, false, false, favorites_only);
                                     break;
                                 }
-                                case BSP_INPUT_NAVIGATION_KEY_F4: {
+                                case BSP_INPUT_NAVIGATION_KEY_F4:
+                                case BSP_INPUT_NAVIGATION_KEY_START: {
                                     void*  arg = menu_get_callback_args(&menu, menu_get_position(&menu));
                                     app_t* app = (app_t*)arg;
                                     if (app) {

@@ -24,10 +24,16 @@ extern bool wifi_stack_get_initialized(void);
 
 static char const TAG[] = "Signature test";
 
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+#define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, \
+                                                 {NULL, MCH2022_SYM_SELECT " Verify"}}), \
+                     2
+#else
 #define FOOTER_LEFT                                                                                          \
     ((gui_element_icontext_t[]){                                                                             \
         {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}, {get_icon(ICON_F4), "Verify with server"}}), \
         3
+#endif
 #define FOOTER_RIGHT NULL, 0
 
 #define BYTES_PER_LINE 16
@@ -171,6 +177,7 @@ void menu_signature_test(void) {
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
                                 return;
                             case BSP_INPUT_NAVIGATION_KEY_F4:
+                            case BSP_INPUT_NAVIGATION_KEY_SELECT:
                                 verify_with_server();
                                 render(false, true);
                                 break;

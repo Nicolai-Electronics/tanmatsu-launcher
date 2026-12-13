@@ -540,6 +540,33 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, const ch
     }
 
     if (!partial || icons) {
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        gui_element_icontext_t footer_left[2];
+        int                    footer_left_count = 0;
+        footer_left[footer_left_count++]         = (gui_element_icontext_t){NULL, MCH2022_SYM_B " Back"};
+        bool                   is_installed      = (current_status == INSTALL_STATUS_INSTALLED ||
+                                   current_status == INSTALL_STATUS_UPDATE_AVAILABLE);
+        if (is_installed) {
+            footer_left[footer_left_count++] = (gui_element_icontext_t){NULL, MCH2022_SYM_SELECT " Remove"};
+        }
+        const char* action_text;
+        switch (current_status) {
+            case INSTALL_STATUS_UPDATE_AVAILABLE:
+                action_text = MCH2022_SYM_A " Update";
+                break;
+            case INSTALL_STATUS_INSTALLED:
+                action_text = MCH2022_SYM_A " Re-Install";
+                break;
+            default:
+                action_text = MCH2022_SYM_A " Install";
+                break;
+        }
+        char* header_title = "Repository";
+        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}), 1,
+                                     footer_left, footer_left_count,
+                                     ((gui_element_icontext_t[]){{NULL, (char*)action_text}}), 1);
+#else
         // Determine action text based on selected item's install status
         const char* action_text;
         switch (current_status) {
@@ -588,6 +615,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, const ch
                                          footer_left, footer_left_count,
                                          ((gui_element_icontext_t[]){{NULL, footer_right_text}}), 1);
         }
+#endif
     }
     menu_render(buffer, menu, position, theme, partial);
     display_blit_buffer(buffer);
@@ -653,6 +681,7 @@ void menu_repository_client(char* category) {
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 free_repository_menu_state();
                                 menu_free(&menu);
                                 return;
@@ -744,7 +773,9 @@ void menu_repository_client(char* category) {
                                 break;
                             }
 #endif
-                            case BSP_INPUT_NAVIGATION_KEY_F5: {
+                            case BSP_INPUT_NAVIGATION_KEY_F5:
+                            case BSP_INPUT_NAVIGATION_KEY_SELECT:
+                            {
                                 size_t pos = menu_get_position(&menu);
                                 if (pos >= (size_t)project_count || project_statuses == NULL) break;
                                 if (project_statuses[pos] == INSTALL_STATUS_NOT_INSTALLED) break;
@@ -789,7 +820,9 @@ void menu_repository_client(char* category) {
                                 render(buffer, theme, &menu, server, false, true);
                                 break;
                             }
-                            case BSP_INPUT_NAVIGATION_KEY_F6: {
+                            case BSP_INPUT_NAVIGATION_KEY_F6:
+                            case BSP_INPUT_NAVIGATION_KEY_START:
+                            {
                                 if (!has_updates) break;
                                 message_dialog_return_type_t msg_ret = adv_dialog_yes_no(
                                     get_icon(ICON_HELP), "Update all", "Update all apps with available updates?");

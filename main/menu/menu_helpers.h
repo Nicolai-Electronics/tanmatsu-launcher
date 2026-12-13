@@ -3,10 +3,16 @@
 #include "gui_element_icontext.h"
 #include "gui_menu.h"
 #include "gui_style.h"
+#include "mch2022_ui.h"
 #include "pax_types.h"
 
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+#define MENU_FOOTER_BACK       ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
+#define MENU_FOOTER_NAV_SELECT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1
+#else
 #define MENU_FOOTER_BACK       ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
 #define MENU_FOOTER_NAV_SELECT ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1
+#endif
 #define MENU_FOOTER_BACK_ONLY  MENU_FOOTER_BACK
 
 // Calculate the standard menu content area from theme and buffer

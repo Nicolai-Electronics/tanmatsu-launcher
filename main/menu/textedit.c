@@ -9,8 +9,15 @@
 #include "pax_gfx.h"
 #include "pax_types.h"
 
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+#define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_HOME " Back"}}), 1
+#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Delete"},      \
+                                                 {NULL, MCH2022_SYM_A " Type"}}), \
+                     2
+#else
 #define FOOTER_LEFT  ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
 #define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, "⏎ Accept"}}), 1
+#endif
 
 void render(pax_buf_t* buffer, gui_theme_t* theme, bool partial, bool icons, const char* title) {
     render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,

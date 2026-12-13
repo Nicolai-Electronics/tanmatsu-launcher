@@ -242,6 +242,8 @@ void message_dialog(pax_buf_t* icon, const char* title, const char* message, con
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 return;
                             default:
                                 break;
@@ -302,6 +304,8 @@ message_dialog_return_type_t adv_dialog_ok(pax_buf_t* icon, const char* title, c
             case BSP_INPUT_NAVIGATION_KEY_ESC:
             case BSP_INPUT_NAVIGATION_KEY_F1:
             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            case BSP_INPUT_NAVIGATION_KEY_HOME:
                 return MSG_DIALOG_RETURN_OK;
             default:
         }
@@ -316,6 +320,7 @@ message_dialog_return_type_t adv_dialog_yes_no(pax_buf_t* icon, const char* titl
             case BSP_INPUT_NAVIGATION_KEY_ESC:
             case BSP_INPUT_NAVIGATION_KEY_F1:
             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            case BSP_INPUT_NAVIGATION_KEY_HOME:
                 return MSG_DIALOG_RETURN_NO;
             case BSP_INPUT_NAVIGATION_KEY_F4:
             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
@@ -339,6 +344,7 @@ message_dialog_return_type_t adv_dialog_yes_no_cancel(pax_buf_t* icon, const cha
                 return MSG_DIALOG_RETURN_OK;
             case BSP_INPUT_NAVIGATION_KEY_F6:
             case BSP_INPUT_NAVIGATION_KEY_MENU:
+            case BSP_INPUT_NAVIGATION_KEY_HOME:
                 return MSG_DIALOG_RETURN_CANCEL;
             default:
         }

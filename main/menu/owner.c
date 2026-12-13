@@ -117,6 +117,13 @@ static void render(menu_t* menu, bool partial, bool icons) {
     menu_setting_t setting = (menu_setting_t)menu_get_callback_args(menu, menu_get_position(menu));
 
     if (!partial || icons) {
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        render_base_screen_statusbar(
+            buffer, theme, !partial, !partial || icons, !partial,
+            ((gui_element_icontext_t[]){{get_icon(ICON_BADGE), "Owner"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+#else
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_BADGE), "Owner"}}), 1,
@@ -124,6 +131,7 @@ static void render(menu_t* menu, bool partial, bool icons) {
             (setting == SETTING_NICKNAME) ? ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit"}})
                                           : ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ← / → Edit"}}),
             1);
+#endif
     }
 
     char nickname[64] = {0};
@@ -185,8 +193,14 @@ void menu_settings_owner(void) {
                                         edit_nickname(&menu);
                                         break;
                                     case SETTING_BIRTHDAY_DAY:
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+                                        edit_birthday_day(&menu, true);
+#endif
                                         break;
                                     case SETTING_BIRTHDAY_MONTH:
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+                                        edit_birthday_month(&menu, true);
+#endif
                                         break;
                                     default:
                                         break;

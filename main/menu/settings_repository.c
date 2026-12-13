@@ -34,12 +34,21 @@ typedef enum {
 
 static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons) {
     if (!partial || icons) {
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        render_base_screen_statusbar(
+            buffer, theme, !partial, !partial || icons, !partial,
+            ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository settings"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"},
+                                        {NULL, MCH2022_SYM_START " Reset"}}),
+            2, ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+#else
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository settings"}}), 1,
             ((gui_element_icontext_t[]){
                 {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}, {get_icon(ICON_F4), "Reset defaults"}}),
             3, ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit setting"}}), 1);
+#endif
     }
 
     menu_render(buffer, menu, position, theme, partial);
@@ -138,6 +147,7 @@ void menu_settings_repository(void) {
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 menu_free(&menu);
                                 return;
                             case BSP_INPUT_NAVIGATION_KEY_UP:
@@ -149,6 +159,7 @@ void menu_settings_repository(void) {
                                 render(buffer, theme, &menu, position, true, false);
                                 break;
                             case BSP_INPUT_NAVIGATION_KEY_F4:
+                            case BSP_INPUT_NAVIGATION_KEY_START:
                                 reset_defaults(&menu);
                                 render(buffer, theme, &menu, position, false, true);
                                 break;

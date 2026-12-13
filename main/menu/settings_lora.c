@@ -44,6 +44,13 @@ static void render(menu_t* menu, bool partial, bool icons) {
     menu_setting_t setting = (menu_setting_t)menu_get_callback_args(menu, menu_get_position(menu));
 
     if (!partial || icons) {
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        render_base_screen_statusbar(
+            buffer, theme, !partial, !partial || icons, !partial,
+            ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa radio"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+#else
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa radio"}}), 1,
@@ -52,6 +59,7 @@ static void render(menu_t* menu, bool partial, bool icons) {
                 ? ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit"}})
                 : ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ← / → Edit"}}),
             1);
+#endif
     }
 
     uint32_t frequency = 0;
@@ -295,6 +303,7 @@ void menu_settings_lora(void) {
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 apply();
                                 menu_free(&menu);
                                 return;

@@ -60,6 +60,16 @@ static bool populate_menu_from_wifi_entries(menu_t* menu) {
 static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons,
                    bool loading, bool connected) {
     if (!partial || icons) {
+#if defined(CONFIG_BSP_TARGET_MCH2022)
+        gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_START " Scan"}};
+        gui_element_icontext_t footer_right[] = {
+            {NULL, MCH2022_SYM_A " Edit"},
+            {NULL, connected ? (MCH2022_SYM_HOME " Disconnect") : (MCH2022_SYM_HOME " Connect")}};
+        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi networks"}}), 1,
+                                     footer_left, sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
+                                     sizeof(footer_right) / sizeof(footer_right[0]));
+#else
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi networks"}}), 1,
@@ -71,6 +81,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
                                         {get_icon(ICON_F5), "Remove"},
                                         {get_icon(ICON_F6), "Info"}}),
             7, ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit"}}), 1);
+#endif
     }
     menu_render(buffer, menu, position, theme, partial);
     if (menu_find_item(menu, 0) == NULL) {
