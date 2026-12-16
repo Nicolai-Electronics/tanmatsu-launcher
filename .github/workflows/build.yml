@@ -30,8 +30,4 @@ jobs:
           name: ${{ matrix.device }}
           path: |
             build/${{ matrix.device }}/*.bin
-            build/${{ matrix.device }}/${{ matrix.device }}-launcher.elf
-            build/${{ matrix.device }}/bootloader.bin
-            build/${{ matrix.device }}/bootloader.elf
-            build/${{ matrix.device }}/partition-table.bin
-            build/${{ matrix.device }}/merged-binary.bin
+            build/${{ matrix.device }}/*.elf
