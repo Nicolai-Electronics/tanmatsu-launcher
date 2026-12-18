@@ -55,3 +55,12 @@ bool device_text_entry_inline(void) {
 #endif
     return !bsp_input_needs_on_screen_keyboard();
 }
+
+bool device_text_entry_mode_changed(bsp_input_event_t const* event) {
+#ifdef DEVICE_HAS_USB_HOST
+    return event->type == INPUT_EVENT_TYPE_ACTION && event->args_action.type == HID_KBD_ACTION_TYPE_CONNECTED;
+#else
+    (void)event;
+    return false;
+#endif
+}

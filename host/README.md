@@ -34,6 +34,9 @@ while one is connected, the PC keyboard types text.
 
 ## Tests
 
+`src/unit_test.c` holds unit tests of launcher code that runs without the launcher (e.g. the pgui glue); ctest runs
+it as the test `unit` on every device. The script tests:
+
 Each `tests/<name>.txt` is a test; its screenshots are compared with `golden/<device>/<name>/<shot>.png`.
 
 ```

@@ -3,10 +3,7 @@
 
 #include <string.h>
 #include "addon.h"
-#include "bsp/tanmatsu.h"
 #include "coprocessor_management.h"
-#include "dsi_panel_nicolaielectronics_st7701.h"
-#include "esptoolsquared.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lora.h"
@@ -14,7 +11,13 @@
 #include "radio_ota.h"
 #include "radio_system_protocol_client.h"
 #include "scd4x.h"
+#include "sdkconfig.h"
+#if defined(CONFIG_IDF_TARGET_ESP32P4)  // These components are only downloaded for ESP32-P4 devices
+#include "bsp/tanmatsu.h"
+#include "dsi_panel_nicolaielectronics_st7701.h"
+#include "esptoolsquared.h"
 #include "tanmatsu_coprocessor.h"
+#endif
 
 // ---- LoRa: a radio that answers but never receives anything --------------------------------------------------------
 
@@ -111,6 +114,7 @@ void coprocessor_flash(bool force) {
     (void)force;
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
 // esptool (flashes the radio over UART): no radio to talk to.
 
 esp_err_t et2_setif_uart(uart_port_t uart) {
@@ -198,6 +202,7 @@ esp_err_t tanmatsu_coprocessor_get_pmic_faults(tanmatsu_coprocessor_handle_t    
 bool st7701_is_display_variant_2(void) {
     return false;
 }
+#endif  // CONFIG_IDF_TARGET_ESP32P4
 
 addon_descriptor_t* addon_get_descriptor(addon_location_t location) {
     (void)location;

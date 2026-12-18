@@ -309,7 +309,11 @@ HOST_BUILD ?= build/host-$(DEVICE)
 
 .PHONY: host
 host:
-	if [ ! -f "$(BUILD)/config/sdkconfig.h" ]; then $(MAKE) reconfigure; fi
+	# The host build uses the device build's sdkconfig and managed components. The component manager keeps only the
+	# components of the last configured device in managed_components/, so reconfigure if any of ours is missing.
+	if [ ! -f "$(BUILD)/config/sdkconfig.h" ] || ! python3 -c 'import json, os, sys; \
+		sys.exit(not all(os.path.isdir(p) for p in json.load(open(sys.argv[1]))["build_component_paths"]))' \
+		"$(BUILD)/project_description.json" 2>/dev/null; then $(MAKE) reconfigure; fi
 	cmake -S host -B "$(HOST_BUILD)" -DDEVICE=$(DEVICE) >/dev/null
 	cmake --build "$(HOST_BUILD)" --parallel
 

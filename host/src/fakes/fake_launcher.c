@@ -6,7 +6,6 @@
 #include "icon_provisioning.h"
 #include "ntp.h"
 #include "pax_gfx.h"
-#include "plugin_manager.h"
 #include "sdkconfig.h"
 #include "signature.h"
 #include "usb_device.h"
@@ -14,6 +13,7 @@
 
 #if CONFIG_ENABLE_LAUNCHERPLUGINS
 #include "badge_elf.h"
+#include "plugin_manager.h"
 #endif
 
 // ---- Plugins: none installed ---------------------------------------------------------------------------------------
@@ -27,7 +27,6 @@ bool badge_elf_start(char const* elf_path) {
     (void)elf_path;
     return false;
 }
-#endif
 
 size_t plugin_manager_discover(plugin_discovery_info_t** out_plugins) {
     *out_plugins = NULL;
@@ -89,6 +88,7 @@ int plugin_api_render_status_widgets(pax_buf_t* buffer, int x_right, int y, int 
     (void)height;
     return 0;
 }
+#endif  // CONFIG_ENABLE_LAUNCHERPLUGINS
 
 // ---- Network: there is none ----------------------------------------------------------------------------------------
 

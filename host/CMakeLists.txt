@@ -57,6 +57,18 @@ function(find_component var name)
     endif()
 endfunction()
 
+# Components that only some devices download (the ESP32-P4 ones). Their headers are added when present; on the other
+# devices the launcher doesn't include them.
+function(find_optional_component var name)
+    if(EXISTS ${REPO}/components/${name})
+        set(${var} ${REPO}/components/${name} PARENT_SCOPE)
+    elseif(EXISTS ${REPO}/managed_components/${name})
+        set(${var} ${REPO}/managed_components/${name} PARENT_SCOPE)
+    else()
+        set(${var} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
 find_component(PAX_GFX_DIR robotman2412__pax-gfx)
 find_component(PAX_CODECS_DIR robotman2412__pax-codecs)
 find_component(BSP_DIR badgeteam__badge-bsp)
@@ -68,12 +80,12 @@ find_component(APPFS_DIR badgeteam__appfs)
 find_component(ADDON_DIR nicolaielectronics__tanmatsu-addon)
 find_component(SCD4X_DIR nicolaielectronics__scd4x)
 find_component(BADGELINK_DIR badgeteam__badgelink)
-find_component(ELF_API_DIR badgeteam__badge-elf-api)
-find_component(BADGE_ELF_DIR badgeteam__badge-elf)
-find_component(DSI_ABSTRACTION_DIR nicolaielectronics__mipi_dsi_abstraction)
+find_optional_component(ELF_API_DIR badgeteam__badge-elf-api)
+find_optional_component(BADGE_ELF_DIR badgeteam__badge-elf)
+find_optional_component(DSI_ABSTRACTION_DIR nicolaielectronics__mipi_dsi_abstraction)
 find_component(SX126X_DIR nicolaielectronics__sx126x)
-find_component(COPROCESSOR_DIR nicolaielectronics__tanmatsu_coprocessor)
-find_component(ESPTOOL_DIR badgeteam__esptool)
+find_optional_component(COPROCESSOR_DIR nicolaielectronics__tanmatsu_coprocessor)
+find_optional_component(ESPTOOL_DIR badgeteam__esptool)
 
 # ---- Common compile settings ---------------------------------------------------------------------------------------
 
@@ -171,12 +183,7 @@ set(LAUNCHER_INCLUDES
     ${ADDON_DIR}/include
     ${SCD4X_DIR}
     ${BADGELINK_DIR}
-    ${ELF_API_DIR}/include
-    ${BADGE_ELF_DIR}/include
-    ${DSI_ABSTRACTION_DIR}/include
     ${SX126X_DIR}
-    ${COPROCESSOR_DIR}
-    ${ESPTOOL_DIR}/include
 )
 
 # Everything except the entry points, as one library shared by the test runner and the simulator.
@@ -196,6 +203,12 @@ add_library(launcher_host STATIC
     ${HOST}/src/host_png.c
 )
 target_include_directories(launcher_host PUBLIC ${HOST_INCLUDES} ${LAUNCHER_INCLUDES} ${HOST}/src)
+foreach(dir ${ELF_API_DIR}/include ${BADGE_ELF_DIR}/include ${DSI_ABSTRACTION_DIR}/include ${COPROCESSOR_DIR}
+            ${ESPTOOL_DIR}/include)
+    if(IS_DIRECTORY ${dir} AND NOT dir STREQUAL "/include")
+        target_include_directories(launcher_host PUBLIC ${dir})
+    endif()
+endforeach()
 target_compile_definitions(launcher_host PUBLIC HOST_DEVICE="${DEVICE}" HOST_FAT_DIR="${REPO}/fat/${DEVICE}")
 target_link_libraries(launcher_host PUBLIC pax_gui pax_gfx pax_codecs Threads::Threads m)
 
@@ -212,9 +225,16 @@ add_executable(gui_test ${HOST}/src/gui_test.c)
 target_link_libraries(gui_test PRIVATE launcher_host)
 target_link_options(gui_test PRIVATE ${HOST_WRAP_OPTIONS})
 
+enable_testing()
+
+# Unit tests of launcher code that runs without the launcher (e.g. the pgui glue)
+add_executable(unit_test ${HOST}/src/unit_test.c)
+target_link_libraries(unit_test PRIVATE launcher_host)
+target_link_options(unit_test PRIVATE ${HOST_WRAP_OPTIONS})
+add_test(NAME unit COMMAND unit_test)
+
 # Every script in tests/ is a test. Its screenshots are compared with golden/<device>/<script>/<shot>.png.
 # Run them with ctest; a script that does not apply to this device is reported as skipped.
-enable_testing()
 file(GLOB GUI_TEST_SCRIPTS ${HOST}/tests/*.txt)
 foreach(script ${GUI_TEST_SCRIPTS})
     get_filename_component(name ${script} NAME_WE)
