@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,9 +23,9 @@ void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme_t* the
 
     if (item->value != NULL) {
         float xl = position.x0 + 1;
-        float xv = xl + (width / 2);
+        float xv = xl + floorf(width / 2);
         float y  = current_position_y;
-        float w  = (width / 2);
+        float w  = floorf(width / 2);
         float h  = theme->menu.list_entry_height;
         pax_simple_rect(pax_buffer, theme->menu.palette.color_background, xl, y, w, h);
         pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font, theme->menu.text_height,
@@ -146,12 +147,13 @@ void menu_render_grid(pax_buf_t* pax_buffer, menu_t* menu, pax_vec2_t position, 
         position_grid.x1 -= 8;
     }
 
-    float entry_width =
+    // Round cell sizes down to whole pixels so edges don't land on fractional coordinates
+    float entry_width = floorf(
         ((position_grid.x1 - position_grid.x0) - (theme->menu.horizontal_margin * (entry_count_x + 1))) /
-        entry_count_x;
-    float entry_height =
+        entry_count_x);
+    float entry_height = floorf(
         ((position_grid.y1 - position_grid.y0) - (theme->menu.vertical_margin * (entry_count_y + 1))) /
-        entry_count_y;
+        entry_count_y);
 
     // pax_noclip(pax_buffer);
 
