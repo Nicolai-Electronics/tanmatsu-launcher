@@ -18,6 +18,7 @@
 //   wait MS                 Let MS milliseconds pass
 //   shot NAME               Take a screenshot and compare it with NAME.png in the reference folder
 //   sdcard on|off           Insert or remove the SD card
+//   device-skip / device-mask  Only used on a real device (tools/gui_snapshots.py), ignored here
 //
 // A screenshot is taken when the launcher waits for input, after it has handled all earlier input.
 
@@ -174,6 +175,8 @@ static uint64_t run_script(void) {
 
         if (strcmp(command, "devices") == 0) {
             // Handled before the launcher starts
+        } else if (strncmp(command, "device-", 7) == 0) {
+            // Only for tools/gui_snapshots.py, which runs the scripts on a real device
         } else if (strcmp(command, "key") == 0 || strcmp(command, "press") == 0 || strcmp(command, "release") == 0) {
             uint32_t          modifiers = 0;
             const host_key_t* key       = parse_key(arguments, &modifiers);

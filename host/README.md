@@ -46,6 +46,10 @@ shot settings                   # screenshot, compared with settings.png
 sdcard on                       # insert (or remove: off) the SD card
 ```
 
+The same scripts also run on a real device with `tools/gui_snapshots.py` (`make gui-snapshots`, see the
+Makefile). Two commands are only for that and are ignored here: `device-skip REASON` (don't run this script on a
+device) and `device-mask X Y W H` (ignore a rectangle of the next screenshot, e.g. live measurements).
+
 Time is virtual and starts at 2026-01-01 00:00 UTC: it only passes while the launcher waits (a `wait`
 command, `vTaskDelay`, a queue timeout). A screenshot is taken once the launcher has handled all earlier input
 and waits for more. Every run therefore produces exactly the same pixels; a reference image matches or it does

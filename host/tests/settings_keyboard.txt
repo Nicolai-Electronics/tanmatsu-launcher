@@ -22,6 +22,7 @@ shot device_information
 key esc
 key down
 key return
+device-mask 400 48 400 384  # live voltages, currents and temperature
 shot power_information
 key esc
 key esc

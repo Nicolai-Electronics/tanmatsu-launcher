@@ -333,6 +333,23 @@ sim: host
 	if [ ! -x "$(HOST_BUILD)/sim" ]; then echo "The simulator needs SDL2: install it and run 'make sim' again"; exit 1; fi
 	"$(HOST_BUILD)/sim" --root "$(HOST_BUILD)/sim-root" $(SIM_ARGS)
 
+# Screenshots of the GUI on a connected device, over BadgeLink (see tools/gui_snapshots.py): replays the GUI test
+# scripts. Capture a set before a change and one after, then compare them:
+#   make gui-snapshots SNAPSHOTS=build/gui-snapshots/before
+#   make gui-snapshots SNAPSHOTS=build/gui-snapshots/after
+#   make gui-snapshots-compare REFERENCE=build/gui-snapshots/before SNAPSHOTS=build/gui-snapshots/after
+SNAPSHOTS ?= build/gui-snapshots/$(DEVICE)
+BADGELINK_PYTHON := managed_components/badgeteam__badgelink/tools/.venv/bin/python
+
+.PHONY: gui-snapshots
+gui-snapshots:
+	if [ ! -x "$(BADGELINK_PYTHON)" ]; then $(MAKE) badgelink; fi
+	"$(BADGELINK_PYTHON)" tools/gui_snapshots.py capture --out "$(SNAPSHOTS)" --port "$(PORT)" --device "$(DEVICE)"
+
+.PHONY: gui-snapshots-compare
+gui-snapshots-compare:
+	python3 tools/gui_snapshots.py compare "$(REFERENCE)" "$(SNAPSHOTS)"
+
 # Build all targets
 .PHONY: buildall
 buildall:

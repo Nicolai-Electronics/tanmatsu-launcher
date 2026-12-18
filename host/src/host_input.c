@@ -69,10 +69,15 @@ uint32_t host_modifier_by_name(const char* name) {
         const char* name;
         uint32_t    modifier;
     } modifiers[] = {
-        {"shift", BSP_INPUT_MODIFIER_SHIFT_L}, {"ctrl", BSP_INPUT_MODIFIER_CTRL_L},
-        {"alt", BSP_INPUT_MODIFIER_ALT_L},     {"altgr", BSP_INPUT_MODIFIER_ALT_R},
-        {"super", BSP_INPUT_MODIFIER_SUPER_L}, {"fn", BSP_INPUT_MODIFIER_FUNCTION},
-        {"capslock", BSP_INPUT_MODIFIER_CAPSLOCK},
+        // The same names as BadgeLink's "input key --modifiers"
+        {"capslock", BSP_INPUT_MODIFIER_CAPSLOCK}, {"shift", BSP_INPUT_MODIFIER_SHIFT_L},
+        {"shift_l", BSP_INPUT_MODIFIER_SHIFT_L},   {"shift_r", BSP_INPUT_MODIFIER_SHIFT_R},
+        {"ctrl", BSP_INPUT_MODIFIER_CTRL_L},       {"ctrl_l", BSP_INPUT_MODIFIER_CTRL_L},
+        {"ctrl_r", BSP_INPUT_MODIFIER_CTRL_R},     {"alt", BSP_INPUT_MODIFIER_ALT_L},
+        {"alt_l", BSP_INPUT_MODIFIER_ALT_L},       {"alt_r", BSP_INPUT_MODIFIER_ALT_R},
+        {"super", BSP_INPUT_MODIFIER_SUPER_L},     {"super_l", BSP_INPUT_MODIFIER_SUPER_L},
+        {"super_r", BSP_INPUT_MODIFIER_SUPER_R},   {"fn", BSP_INPUT_MODIFIER_FUNCTION},
+        {"function", BSP_INPUT_MODIFIER_FUNCTION},
     };
     for (size_t i = 0; i < sizeof(modifiers) / sizeof(modifiers[0]); i++) {
         if (strcasecmp(modifiers[i].name, name) == 0) {

@@ -15,7 +15,7 @@ typedef struct {
 const host_key_t* host_key_by_name(const char* name);
 const host_key_t* host_key_by_navigation_key(bsp_input_navigation_key_t key);
 
-// Parse a BadgeLink modifier name ("shift", "ctrl", "alt", "super", "fn", "capslock"); 0 if unknown.
+// Parse a BadgeLink modifier name ("shift", "ctrl_r", "alt", "super", "fn", "capslock", ...); 0 if unknown.
 uint32_t host_modifier_by_name(const char* name);
 
 // Press or release a key: a scancode event (if the key has one), then a navigation event.

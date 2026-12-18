@@ -1,5 +1,6 @@
 # Wi-Fi networks list and a scan
 devices tanmatsu hackaday2025
+device-skip the scan results depend on the networks around the device
 key right
 key right
 key right
