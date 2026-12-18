@@ -9,7 +9,8 @@
 // Keys on devices with a keyboard: arrows, Return, Esc, Backspace, Tab, Home, End, Page Up/Down, F1-F12, the
 // Windows/Super key, and text. Keys on devices with buttons (mch2022, kami): arrows (joystick), Return (A),
 // Backspace (B), Space (joystick press), Esc (Home), M (Menu), S (Start), Tab (Select).
-// Print Screen saves the screen to sim-screenshot.png.
+// Print Screen saves the screen to sim-screenshot.png. Insert connects or disconnects a USB keyboard (targets with
+// USB host); while one is connected, the PC keyboard types text like on a device with a keyboard.
 
 #include <SDL.h>
 #include <limits.h>
@@ -18,6 +19,7 @@
 #include <string.h>
 #include <time.h>
 #include "bsp/input.h"
+#include "hid_keyboard.h"
 #include "host.h"
 #include "host_input.h"
 #include "host_png.h"
@@ -131,6 +133,14 @@ static bool handle_event(const SDL_Event* event) {
             if (event->key.keysym.sym == SDLK_PRINTSCREEN) {
                 if (event->type == SDL_KEYDOWN) save_screenshot();
                 return false;
+            }
+            if (event->key.keysym.sym == SDLK_INSERT && host_usb_keyboard_supported()) {
+                if (event->type != SDL_KEYDOWN || event->key.repeat) return false;
+                bool connect = !hid_kbd_is_connected();
+                host_usb_keyboard_set_connected(connect);
+                gamepad      = bsp_input_needs_on_screen_keyboard() && !connect;
+                printf("USB keyboard %s\n", connect ? "connected" : "disconnected");
+                return true;
             }
             const char* name = key_name_for(event->key.keysym.sym);
             if (name == NULL || event->key.repeat) return false;

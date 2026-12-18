@@ -18,6 +18,7 @@
 //   wait MS                 Let MS milliseconds pass
 //   shot NAME               Take a screenshot and compare it with NAME.png in the reference folder
 //   sdcard on|off           Insert or remove the SD card
+//   usbkeyboard on|off      Connect or disconnect a USB keyboard (only on targets with USB host)
 //   device-skip / device-mask  Only used on a real device (tools/gui_snapshots.py), ignored here
 //
 // A screenshot is taken when the launcher waits for input, after it has handled all earlier input.
@@ -199,6 +200,10 @@ static uint64_t run_script(void) {
         } else if (strcmp(command, "sdcard") == 0) {
             if (strcmp(arguments, "on") != 0 && strcmp(arguments, "off") != 0) fail("sdcard: '%s'", arguments);
             host_bsp_set_sd_card_present(strcmp(arguments, "on") == 0);
+        } else if (strcmp(command, "usbkeyboard") == 0) {
+            if (strcmp(arguments, "on") != 0 && strcmp(arguments, "off") != 0) fail("usbkeyboard: '%s'", arguments);
+            if (!host_usb_keyboard_supported()) fail("usbkeyboard: %s has no USB host (use a devices line)", HOST_DEVICE);
+            host_usb_keyboard_set_connected(strcmp(arguments, "on") == 0);
         } else {
             fail("unknown command '%s'", command);
         }

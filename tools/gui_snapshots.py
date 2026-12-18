@@ -134,6 +134,8 @@ def script_skip_reason(commands, device):
             return arguments or "device-skip"
         if command == "sdcard":
             return "inserts or removes the SD card, which can't be done remotely"
+        if command == "usbkeyboard":
+            return "connects or disconnects a USB keyboard, which can't be done remotely"
     return None
 
 

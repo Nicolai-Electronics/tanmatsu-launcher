@@ -29,7 +29,8 @@ device, **look at the changed images** in `host/golden/` (e.g. with `git diff`),
 
 Simulator keys on devices with a keyboard: arrows, Return, Esc, Backspace, Tab, Home, End, Page Up/Down,
 F1–F12, Super, and text. On devices with buttons (mch2022, kami): arrows (joystick), Return (A), Backspace (B),
-Space (joystick press), Esc (Home), M (Menu), S (Start), Tab (Select). Print Screen saves `sim-screenshot.png`.
+Space (joystick press), Esc (Home), M (Menu), S (Start), Tab (Select). Print Screen saves `sim-screenshot.png`. Insert connects or disconnects a USB keyboard (targets with USB host);
+while one is connected, the PC keyboard types text.
 
 ## Tests
 
@@ -44,6 +45,7 @@ type Hello                      # type text (keyboard events)
 wait 1000                       # let 1000 ms pass
 shot settings                   # screenshot, compared with settings.png
 sdcard on                       # insert (or remove: off) the SD card
+usbkeyboard on                  # connect (or disconnect: off) a USB keyboard; targets with USB host only
 ```
 
 The same scripts also run on a real device with `tools/gui_snapshots.py` (`make gui-snapshots`, see the
