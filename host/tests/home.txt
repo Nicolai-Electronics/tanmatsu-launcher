@@ -1,0 +1,7 @@
+# Home screen: start-up, moving the selection, and the clock after a minute has passed
+shot home
+key right
+shot home_apps
+key left
+wait 61000
+shot home_one_minute_later

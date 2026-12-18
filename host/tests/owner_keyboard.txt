@@ -1,0 +1,20 @@
+# Owner form: edit the nickname with the keyboard, then check that it was saved
+devices tanmatsu hackaday2025
+key right
+key right
+key right
+key return
+key return
+shot owner
+key return
+shot nickname_edit
+key backspace
+key backspace
+key backspace
+type Jane
+shot nickname_typed
+key return
+shot owner_saved
+key esc
+key return
+shot owner_reopened

@@ -45,8 +45,6 @@ else ifeq ($(DEVICE), mch2022)
 IDF_TARGET ?= esp32
 else ifeq ($(DEVICE), hackaday2025)
 IDF_TARGET ?= esp32s3
-else ifeq ($(DEVICE), linux)
-IDF_TARGET ?= linux
 else
 $(error "Unknown device")
 IDF_TARGET ?= esp32
@@ -304,6 +302,37 @@ main/fat/icons/%.png: main/static/icons/%.svg
 	mkdir -p main/fat/icons
 	tools/convert.sh $< $@
 	
+# PC build of the launcher GUI (see host/README.md). Uses the sdkconfig.h and managed components of the
+# device build, so the device is configured first if it has not been built yet.
+
+HOST_BUILD ?= build/host-$(DEVICE)
+
+.PHONY: host
+host:
+	if [ ! -f "$(BUILD)/config/sdkconfig.h" ]; then $(MAKE) reconfigure; fi
+	cmake -S host -B "$(HOST_BUILD)" -DDEVICE=$(DEVICE) >/dev/null
+	cmake --build "$(HOST_BUILD)" --parallel
+
+# Run the GUI tests: compare screenshots with the reference images in host/golden/<device>/
+.PHONY: gui-test
+gui-test: host
+	cd "$(HOST_BUILD)" && ctest --output-on-failure
+
+# Write new reference images for every screenshot that differs. Look at them before committing.
+.PHONY: gui-test-update
+gui-test-update: host
+	for script in host/tests/*.txt; do \
+		name=$$(basename "$$script" .txt); \
+		"$(HOST_BUILD)/gui_test" --update --reference "host/golden/$(DEVICE)/$$name" \
+			--output "$(HOST_BUILD)/gui-test/$$name" "$$script" || [ $$? -eq 77 ] || exit 1; \
+	done
+
+# Run the launcher in a window (needs SDL2). SIM_ARGS="--fresh" starts from a clean file system and NVS.
+.PHONY: sim
+sim: host
+	if [ ! -x "$(HOST_BUILD)/sim" ]; then echo "The simulator needs SDL2: install it and run 'make sim' again"; exit 1; fi
+	"$(HOST_BUILD)/sim" --root "$(HOST_BUILD)/sim-root" $(SIM_ARGS)
+
 # Build all targets
 .PHONY: buildall
 buildall:
