@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "gamepad_ui.h"
+#include "gui_elements.h"
 #include "gui_pgui.h"
 #include "menu_helpers.h"
 #include "message_dialog.h"
@@ -23,6 +24,7 @@ void gui_screen_request_redraw(gui_screen_t* screen) {
 static void prepare_layout(gui_screen_t* screen, pax_buf_t* buffer) {
     gui_theme_t* theme = get_theme();
     gui_pgui_theme_from(theme, &screen->theme);
+    gui_elements_set_theme(theme);
     pax_vec2_t area = menu_calc_position(buffer, theme);
     pgui_set_pos2(screen->root, (int)area.x0, (int)area.y0);
     pgui_set_size2(screen->root, (int)(area.x1 - area.x0), (int)(area.y1 - area.y0));

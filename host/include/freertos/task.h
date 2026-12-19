@@ -19,6 +19,7 @@ BaseType_t xTaskCreate(TaskFunction_t fn, const char* name, uint32_t stack_depth
 BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char* name, uint32_t stack_depth, void* arg,
                                    UBaseType_t priority, TaskHandle_t* out_handle, BaseType_t core);
 void       vTaskDelete(TaskHandle_t task);
+TaskHandle_t xTaskGetCurrentTaskHandle(void);
 
 #ifdef __cplusplus
 }

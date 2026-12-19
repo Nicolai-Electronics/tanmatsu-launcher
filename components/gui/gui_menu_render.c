@@ -136,6 +136,38 @@ void menu_render(pax_buf_t* pax_buffer, menu_t* menu, pax_vec2_t position, gui_t
     }
 }
 
+void menu_render_grid_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme_t* theme, float item_position_x,
+                           float item_position_y, float entry_width, float entry_height, bool selected) {
+    float icon_size   = (item->icon != NULL) ? 33 : 0;
+    float text_offset = ((entry_height - theme->menu.text_height - icon_size) / 2) + icon_size + 1;
+
+    pax_vec1_t text_size = pax_text_size(theme->menu.text_font, theme->menu.text_height, item->label);
+    if (selected) {
+        pax_simple_rect(pax_buffer, theme->menu.palette.color_active_background, item_position_x, item_position_y,
+                        entry_width, entry_height);
+        pax_outline_rect(pax_buffer, theme->menu.palette.color_highlight_primary, item_position_x + 1,
+                         item_position_y + 1, entry_width - 2, entry_height - 2);
+        // pax_clip(pax_buffer, item_position_x, item_position_y, entry_width, entry_height);
+        pax_draw_text(pax_buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font,
+                      theme->menu.text_height, item_position_x + ((entry_width - text_size.x) / 2),
+                      item_position_y + text_offset, item->label);
+    } else {
+        pax_simple_rect(pax_buffer, theme->menu.palette.color_background, item_position_x, item_position_y,
+                        entry_width, entry_height);
+        // pax_clip(pax_buffer, item_position_x, item_position_y, entry_width, entry_height);
+        pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font,
+                      theme->menu.text_height, item_position_x + ((entry_width - text_size.x) / 2),
+                      item_position_y + text_offset, item->label);
+    }
+
+    if (item->icon != NULL) {
+        // pax_clip(pax_buffer, item_position_x + ((entry_width - icon_size) / 2), item_position_y, icon_size,
+        // icon_size);
+        pax_draw_image(pax_buffer, item->icon, item_position_x + ((entry_width - icon_size) / 2),
+                       item_position_y + ((text_offset - icon_size - 1) / 2));
+    }
+}
+
 void menu_render_grid(pax_buf_t* pax_buffer, menu_t* menu, pax_vec2_t position, gui_theme_t* theme, bool partial) {
     int entry_count_x = theme->menu.grid_horizontal_count;
     int entry_count_y = theme->menu.grid_vertical_count;
@@ -193,35 +225,8 @@ void menu_render_grid(pax_buf_t* pax_buffer, menu_t* menu, pax_vec2_t position, 
         float item_position_y = position_grid.y0 + theme->menu.vertical_margin +
                                 ((item_position / entry_count_x) * (entry_height + theme->menu.vertical_margin));
 
-        float icon_size   = (item->icon != NULL) ? 33 : 0;
-        float text_offset = ((entry_height - theme->menu.text_height - icon_size) / 2) + icon_size + 1;
-
-        pax_vec1_t text_size = pax_text_size(theme->menu.text_font, theme->menu.text_height, item->label);
-        if (index == menu->position) {
-            pax_simple_rect(pax_buffer, theme->menu.palette.color_active_background, item_position_x, item_position_y,
-                            entry_width, entry_height);
-            pax_outline_rect(pax_buffer, theme->menu.palette.color_highlight_primary, item_position_x + 1,
-                             item_position_y + 1, entry_width - 2, entry_height - 2);
-            // pax_clip(pax_buffer, item_position_x, item_position_y, entry_width, entry_height);
-            pax_draw_text(pax_buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font,
-                          theme->menu.text_height, item_position_x + ((entry_width - text_size.x) / 2),
-                          item_position_y + text_offset, item->label);
-        } else {
-            pax_simple_rect(pax_buffer, theme->menu.palette.color_background, item_position_x, item_position_y,
-                            entry_width, entry_height);
-            // pax_clip(pax_buffer, item_position_x, item_position_y, entry_width, entry_height);
-            pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font,
-                          theme->menu.text_height, item_position_x + ((entry_width - text_size.x) / 2),
-                          item_position_y + text_offset, item->label);
-        }
-
-        if (item->icon != NULL) {
-            // pax_clip(pax_buffer, item_position_x + ((entry_width - icon_size) / 2), item_position_y, icon_size,
-            // icon_size);
-            pax_draw_image(pax_buffer, item->icon, item_position_x + ((entry_width - icon_size) / 2),
-                           item_position_y + ((text_offset - icon_size - 1) / 2));
-        }
-
+        menu_render_grid_item(pax_buffer, item, theme, item_position_x, item_position_y, entry_width, entry_height,
+                              index == menu->position);
         // pax_noclip(pax_buffer);
     }
 

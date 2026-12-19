@@ -228,10 +228,10 @@ target_link_options(gui_test PRIVATE ${HOST_WRAP_OPTIONS})
 enable_testing()
 
 # Unit tests of launcher code that runs without the launcher (e.g. the pgui glue)
-add_executable(unit_test ${HOST}/src/unit_test.c)
+add_executable(unit_test ${HOST}/src/unit_test.c ${HOST}/src/unit_gui_elements.c)
 target_link_libraries(unit_test PRIVATE launcher_host)
 target_link_options(unit_test PRIVATE ${HOST_WRAP_OPTIONS})
-add_test(NAME unit COMMAND unit_test)
+add_test(NAME unit COMMAND unit_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Every script in tests/ is a test. Its screenshots are compared with golden/<device>/<script>/<shot>.png.
 # Run them with ctest; a script that does not apply to this device is reported as skipped.

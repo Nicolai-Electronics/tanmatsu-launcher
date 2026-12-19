@@ -225,6 +225,11 @@ BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char* name, uint32_t
     return xTaskCreate(fn, name, stack_depth, arg, priority, out_handle);
 }
 
+TaskHandle_t xTaskGetCurrentTaskHandle(void) {
+    // Same representation as the handles returned by xTaskCreate()
+    return (TaskHandle_t)(uintptr_t)pthread_self();
+}
+
 void vTaskDelete(TaskHandle_t task) {
     if (task == NULL) {
         pthread_exit(NULL);

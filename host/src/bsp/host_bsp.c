@@ -275,9 +275,12 @@ void host_input_push(const bsp_input_event_t* event) {
     xQueueSend(input_queue, &copy, 0);
 }
 
+// Like the BSP (common/badge_bsp_input_inject.c): offered to the input hooks first, then queued
 esp_err_t bsp_input_inject_event(bsp_input_event_t* event) {
     if (event == NULL) return ESP_ERR_INVALID_ARG;
-    return xQueueSend(input_queue, event, 0) == pdTRUE ? ESP_OK : ESP_FAIL;
+    bsp_input_event_t copy = *event;
+    if (bsp_input_hooks_process(&copy)) return ESP_OK;
+    return xQueueSend(input_queue, &copy, 0) == pdTRUE ? ESP_OK : ESP_FAIL;
 }
 
 esp_err_t bsp_input_get_queue(QueueHandle_t* out_queue) {

@@ -1,21 +1,52 @@
 // Unit tests of launcher code that doesn't need a running launcher: the pgui glue (components/gui/gui_pgui.c).
 // Exit code 0 if all checks pass.
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include "common/theme.h"
 #include "gui_pgui.h"
+#include "host.h"
+#include "host_png.h"
+#include "unit_test.h"
 
-static int failures = 0;
+int unit_failures = 0;
 
-#define CHECK(condition, ...)                                         \
-    do {                                                              \
-        if (!(condition)) {                                           \
-            printf("%s:%d: check failed: ", __FILE__, __LINE__);      \
-            printf(__VA_ARGS__);                                      \
-            printf("\n");                                             \
-            failures++;                                               \
-        }                                                             \
-    } while (0)
+// The unit tests run no launcher, so there is no frontend to wait for input or show frames
+void host_frontend_wait_input(uint64_t timeout_us) {
+    (void)timeout_us;
+}
+
+void host_frontend_display_updated(void) {
+}
+
+int unit_display_width(void) {
+    return (int)host_display_get_info()->ui_width;
+}
+
+int unit_display_height(void) {
+    return (int)host_display_get_info()->ui_height;
+}
+
+void unit_save_png(pax_buf_t* buffer, char const* test, char const* what) {
+    int      w   = pax_buf_get_width(buffer), h = pax_buf_get_height(buffer);
+    uint8_t* rgb = malloc((size_t)w * h * 3);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            pax_col_t c = pax_get_pixel(buffer, x, y);
+            uint8_t*  p = rgb + ((size_t)y * w + x) * 3;
+            p[0] = c >> 16;
+            p[1] = c >> 8;
+            p[2] = c;
+        }
+    }
+    mkdir("unit-test", 0755);
+    char path[256];
+    snprintf(path, sizeof(path), "unit-test/%s-%s.png", test, what);
+    host_png_write(path, rgb, w, h);
+    free(rgb);
+    printf("  saved %s\n", path);
+}
 
 static size_t nav(bsp_input_navigation_key_t key, bool state, uint32_t modifiers, pgui_event_t out[2]) {
     bsp_input_event_t event = {.type = INPUT_EVENT_TYPE_NAVIGATION,
@@ -123,6 +154,7 @@ static void test_theme(void) {
 int main(void) {
     test_input();
     test_theme();
-    printf("%s: %s\n", HOST_DEVICE, failures ? "FAILED" : "all checks passed");
-    return failures ? 1 : 0;
+    test_gui_elements();
+    printf("%s: %s\n", HOST_DEVICE, unit_failures ? "FAILED" : "all checks passed");
+    return unit_failures ? 1 : 0;
 }

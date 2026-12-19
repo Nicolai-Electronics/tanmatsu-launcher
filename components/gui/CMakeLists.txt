@@ -13,6 +13,7 @@ idf_component_register(
 		gui_osk_edit.c
 		gui_edit.c
 		gui_pgui.c
+		gui_elements.c
 	INCLUDE_DIRS
 		"include"
 	REQUIRES
