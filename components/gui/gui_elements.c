@@ -1,5 +1,7 @@
 #include "gui_elements.h"
 #include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "gui_menu.h"
@@ -23,6 +25,7 @@ static pgui_type_t* type_list      = NULL;
 static pgui_type_t* type_grid      = NULL;
 static pgui_type_t* type_list_item = NULL;
 static pgui_type_t* type_tile      = NULL;
+static pgui_type_t* type_text      = NULL;
 
 typedef struct {
     bool      grid;
@@ -503,4 +506,101 @@ pgui_elem_t* gui_menu_build(menu_t* menu, bool grid) {
         gui_container_select(container, menu_get_position(menu));
     }
     return container;
+}
+
+// ---- Text ------------------------------------------------------------------------------------------------------------
+
+typedef struct {
+    pax_font_t const* font;
+    float             size;
+    float             line_height;
+    char**            lines;
+    size_t            count;
+    size_t            capacity;
+} text_data_t;
+
+static void text_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme, uint32_t flags) {
+    (void)theme;
+    (void)flags;
+    if (current_theme == NULL) {
+        return;
+    }
+    text_data_t* data = pgui_get_custom_data(elem);
+    for (size_t index = 0; index < data->count; index++) {
+        if (data->lines[index][0] != '\0') {
+            pax_draw_text(gfx, current_theme->palette.color_foreground, data->font, data->size, pos.x,
+                          pos.y + data->line_height * index, data->lines[index]);
+        }
+    }
+}
+
+static void text_delete(pgui_elem_t* elem) {
+    gui_text_clear(elem);
+    text_data_t* data = pgui_get_custom_data(elem);
+    free(data->lines);
+    data->lines    = NULL;
+    data->capacity = 0;
+}
+
+pgui_elem_t* gui_text_new(pax_font_t const* font, float size, float line_height) {
+    if (type_text == NULL) {
+        type_text = pgui_type_create("gui_text", PGUI_TYPE_ID_CUSTOM, sizeof(text_data_t));
+        pgui_type_set_clip(type_text, no_clip);
+        pgui_type_set_draw(type_text, text_draw);
+        pgui_type_set_del(type_text, text_delete);
+    }
+    pgui_elem_t* elem = pgui_new_custom(type_text);
+    if (elem == NULL) {
+        return NULL;
+    }
+    init_elem(elem);
+    text_data_t* data = pgui_get_custom_data(elem);
+    data->font        = font;
+    data->size        = size;
+    data->line_height = line_height;
+    return elem;
+}
+
+void gui_text_clear(pgui_elem_t* text) {
+    text_data_t* data = pgui_get_custom_data(text);
+    for (size_t index = 0; index < data->count; index++) {
+        free(data->lines[index]);
+    }
+    data->count = 0;
+    pgui_enable_flags(text, PGUI_FLAG_DIRTY);
+}
+
+void gui_text_add_line(pgui_elem_t* text, char const* format, ...) {
+    text_data_t* data = pgui_get_custom_data(text);
+    if (data->count == data->capacity) {
+        size_t capacity = data->capacity ? data->capacity * 2 : 16;
+        char** lines    = realloc(data->lines, capacity * sizeof(char*));
+        if (lines == NULL) {
+            return;
+        }
+        data->lines    = lines;
+        data->capacity = capacity;
+    }
+    va_list args;
+    va_start(args, format);
+    int length = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+    char* line = malloc(length > 0 ? (size_t)length + 1 : 1);
+    if (line == NULL) {
+        return;
+    }
+    va_start(args, format);
+    vsnprintf(line, (size_t)length + 1, format, args);
+    va_end(args);
+    data->lines[data->count++] = line;
+    pgui_enable_flags(text, PGUI_FLAG_DIRTY);
+}
+
+void gui_text_add_blank(pgui_elem_t* text) {
+    gui_text_add_line(text, "%s", "");
+}
+
+size_t gui_text_line_count(pgui_elem_t* text) {
+    text_data_t* data = pgui_get_custom_data(text);
+    return data->count;
 }

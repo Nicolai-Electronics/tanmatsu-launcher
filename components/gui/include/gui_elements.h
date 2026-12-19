@@ -53,3 +53,12 @@ void gui_container_select(pgui_elem_t* container, size_t index);
 // that still build a menu_t. Each item's userdata is the menu item's callback_arguments. The menu_t isn't changed or
 // kept; free both independently.
 pgui_elem_t* gui_menu_build(menu_t* menu, bool grid);
+
+// Lines of text in one font, size and line pitch, drawn from the element's top-left in the theme's foreground color,
+// without a background (as the information screens drew them onto the cleared content area). gui_text_add_blank()
+// leaves a gap. The screen redraws fully after the lines change (the old text isn't erased).
+pgui_elem_t* gui_text_new(pax_font_t const* font, float size, float line_height);
+void         gui_text_clear(pgui_elem_t* text);
+void         gui_text_add_line(pgui_elem_t* text, char const* format, ...) __attribute__((format(printf, 2, 3)));
+void         gui_text_add_blank(pgui_elem_t* text);  // An empty line (a gap)
+size_t       gui_text_line_count(pgui_elem_t* text);

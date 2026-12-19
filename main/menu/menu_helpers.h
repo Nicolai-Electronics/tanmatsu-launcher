@@ -5,6 +5,8 @@
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "pax_types.h"
+#include "pax_gui.h"
+#include "screen_run.h"
 
 #if defined(GAMEPAD_UI)
 #define MENU_FOOTER_BACK       ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
@@ -34,3 +36,9 @@ void menu_run_list(menu_t* menu, gui_element_icontext_t* header, size_t header_c
 void menu_run_grid(menu_t* menu, gui_element_icontext_t* header, size_t header_count,
                    gui_element_icontext_t* footer_left, size_t footer_left_count, gui_element_icontext_t* footer_right,
                    size_t footer_right_count, menu_action_cb_t action_cb, void* user_ctx, bool home_is_back);
+
+// Shows a text screen (a gui_text element, see gui_elements.h) until Back. on_refresh (optional) runs every
+// MENU_INPUT_REFRESH_TIMEOUT, e.g. to fill in live values; the element is deleted afterwards.
+void menu_run_text(pgui_elem_t* text, gui_element_icontext_t* header, size_t header_count,
+                   gui_element_icontext_t* footer_left, size_t footer_left_count, gui_element_icontext_t* footer_right,
+                   size_t footer_right_count, void (*on_refresh)(gui_screen_t* screen));

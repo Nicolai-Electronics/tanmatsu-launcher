@@ -101,3 +101,23 @@ void menu_run_grid(menu_t* menu, gui_element_icontext_t* header, size_t header_c
     menu_run_internal(menu, header, header_count, footer_left, footer_left_count, footer_right, footer_right_count,
                       action_cb, user_ctx, home_is_back, MENU_RUN_MODE_GRID);
 }
+
+void menu_run_text(pgui_elem_t* text, gui_element_icontext_t* header, size_t header_count,
+                   gui_element_icontext_t* footer_left, size_t footer_left_count, gui_element_icontext_t* footer_right,
+                   size_t footer_right_count, void (*on_refresh)(gui_screen_t* screen)) {
+    if (text == NULL) {
+        return;
+    }
+    gui_screen_t screen = {
+        .root               = text,
+        .header             = header,
+        .header_count       = header_count,
+        .footer_left        = footer_left,
+        .footer_left_count  = footer_left_count,
+        .footer_right       = footer_right,
+        .footer_right_count = footer_right_count,
+        .on_refresh         = on_refresh,
+    };
+    gui_screen_run(&screen);
+    pgui_delete(text);
+}
