@@ -27,7 +27,7 @@ static void prepare_layout(gui_screen_t* screen, pax_buf_t* buffer) {
     gui_elements_set_theme(theme);
     pax_vec2_t area = menu_calc_position(buffer, theme);
     pgui_set_pos2(screen->root, (int)area.x0, (int)area.y0);
-    pgui_set_size2(screen->root, (int)(area.x1 - area.x0), (int)(area.y1 - area.y0));
+    pgui_set_size2(screen->root, (int)(area.x1 - area.x0), (int)(area.y1 - area.y0) - screen->reserve_bottom);
     pgui_enable_flags(screen->root, PGUI_FLAG_FIX_WIDTH | PGUI_FLAG_FIX_HEIGHT);
     pax_vec2i gfx_size = {(int)pax_buf_get_width(buffer), (int)pax_buf_get_height(buffer)};
     pgui_calc_layout(gfx_size, screen->root, &screen->theme);
@@ -103,6 +103,9 @@ int gui_screen_run(gui_screen_t* screen) {
 
     while (1) {
         bool full = screen->full_redraw;
+        if (screen->on_before_draw) {
+            screen->on_before_draw(screen, full);
+        }
         if (full) {
             prepare_layout(screen, buffer);
         }
@@ -124,7 +127,8 @@ int gui_screen_run(gui_screen_t* screen) {
         refresh_icons       = false;
 
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event,
+                          pdMS_TO_TICKS(screen->refresh_ms > 0 ? screen->refresh_ms : MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             handle_event(screen, buffer, &event);
         } else {
             if (screen->on_refresh) {

@@ -281,7 +281,7 @@ static void container_child_changed(pgui_elem_t* container) {
 }
 
 // Moves the selection `steps` items forward (or back), wrapping around, like repeated menu_navigate_next/previous()
-static void container_move(pgui_elem_t* container, int steps) {
+void gui_container_move(pgui_elem_t* container, int steps) {
     size_t count = child_count(container);
     if (count == 0) {
         return;
@@ -311,18 +311,18 @@ static pgui_resp_t container_event(pax_vec2i gfx_size, pax_vec2i pos, pgui_elem_
     int               columns = data->grid ? current_theme->menu.grid_horizontal_count : 1;
     switch (event.input) {
         case PGUI_INPUT_UP:
-            container_move(elem, -columns);
+            gui_container_move(elem, -columns);
             return PGUI_RESP_CAPTURED;
         case PGUI_INPUT_DOWN:
-            container_move(elem, columns);
+            gui_container_move(elem, columns);
             return PGUI_RESP_CAPTURED;
         case PGUI_INPUT_LEFT:
             if (!data->grid && !data->horizontal) return PGUI_RESP_IGNORED;
-            container_move(elem, -1);
+            gui_container_move(elem, -1);
             return PGUI_RESP_CAPTURED;
         case PGUI_INPUT_RIGHT:
             if (!data->grid && !data->horizontal) return PGUI_RESP_IGNORED;
-            container_move(elem, 1);
+            gui_container_move(elem, 1);
             return PGUI_RESP_CAPTURED;
         case PGUI_INPUT_ACCEPT: {
             if (event.type != PGUI_EVENT_TYPE_PRESS) return PGUI_RESP_CAPTURED;

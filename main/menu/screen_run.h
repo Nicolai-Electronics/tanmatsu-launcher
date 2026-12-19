@@ -35,11 +35,20 @@ struct gui_screen {
     // selected element (e.g. a text field moves its cursor) and leaves the screen only if that ignores it.
     bool home_is_back;
 
+    // Time between refreshes without input (on_refresh, status bar icons); 0: MENU_INPUT_REFRESH_TIMEOUT
+    int refresh_ms;
+
+    // Pixels at the bottom of the content area that the screen draws itself (in on_draw); root is laid out above them.
+    int reserve_bottom;
+
     // Optional: sees every input event first, for screen-level keys (F-keys, Menu, ...).
     gui_screen_input_t (*on_input)(gui_screen_t* screen, bsp_input_event_t const* event);
     // Optional: called every MENU_INPUT_REFRESH_TIMEOUT without input, before the status bar is refreshed. Can update
     // elements (they redraw if marked dirty).
     void (*on_refresh)(gui_screen_t* screen);
+    // Optional: called before every draw (full: the whole screen will be redrawn), e.g. to pick the footer for the
+    // selected element.
+    void (*on_before_draw)(gui_screen_t* screen, bool full);
     // Optional: draws extra content after the elements, before every blit (full: the whole screen was redrawn).
     void (*on_draw)(gui_screen_t* screen, pax_buf_t* buffer, bool full);
     void* user_ctx;

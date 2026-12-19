@@ -47,6 +47,9 @@ char const* gui_item_get_value(pgui_elem_t* item);
 // other screens Left/Right are free for the screen.
 void gui_list_set_horizontal_keys(pgui_elem_t* list, bool enable);
 
+// Move the selection of a list or grid by steps items, one at a time with wrap-around (as the keys do).
+void gui_container_move(pgui_elem_t* container, int steps);
+
 // Select an item of a list or grid (scrolling it into view). Marks the changed items for redrawing.
 void gui_container_select(pgui_elem_t* container, size_t index);
 

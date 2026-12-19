@@ -1,0 +1,24 @@
+# Brightness with the joystick and buttons
+devices mch2022
+key right
+key right
+key right
+key gamepad_a
+key right
+key gamepad_a
+shot brightness
+key right
+shot display_brighter
+key left
+key left
+shot display_darker
+key down
+key left
+shot keyboard_darker
+key gamepad_a
+shot after_return
+key up
+key up
+shot wrapped
+key gamepad_b
+shot settings

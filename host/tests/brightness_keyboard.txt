@@ -1,0 +1,24 @@
+# Brightness: values changed with Left/Right, the test pattern
+devices tanmatsu hackaday2025
+key right
+key right
+key right
+key return
+key right
+key return
+shot brightness
+key right
+shot display_brighter
+key left
+key left
+shot display_darker
+key down
+key left
+shot keyboard_darker
+key return
+shot after_return
+key up
+key up
+shot wrapped
+key esc
+shot settings
