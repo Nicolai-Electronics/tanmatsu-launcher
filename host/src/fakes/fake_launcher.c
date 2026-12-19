@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: MIT
+// Fakes for launcher parts that need hardware or the network: plugins, ELF apps, HTTP, OTA, ECDSA signing, audio.
+
+#include <stdlib.h>
+#include "http_download.h"
+#include "icon_provisioning.h"
+#include "ntp.h"
+#include "pax_gfx.h"
+#include "sdkconfig.h"
+#include "signature.h"
+#include "usb_device.h"
+#include "wifi_ota.h"
+
+#if CONFIG_ENABLE_LAUNCHERPLUGINS
+#include "badge_elf.h"
+#include "plugin_manager.h"
+#endif
+
+// ---- Plugins: none installed ---------------------------------------------------------------------------------------
+
+#if CONFIG_ENABLE_LAUNCHERPLUGINS
+// Set by display_init() for the app API (badge-elf-api's display.c on the device).
+uint8_t*   asp_disp_fb      = NULL;
+pax_buf_t* asp_disp_pax_buf = NULL;
+
+bool badge_elf_start(char const* elf_path) {
+    (void)elf_path;
+    return false;
+}
+
+size_t plugin_manager_discover(plugin_discovery_info_t** out_plugins) {
+    *out_plugins = NULL;
+    return 0;
+}
+
+void plugin_manager_free_discovery(plugin_discovery_info_t* plugins, size_t count) {
+    (void)count;
+    free(plugins);
+}
+
+bool plugin_manager_get_autostart(const char* slug) {
+    (void)slug;
+    return false;
+}
+
+bool plugin_manager_set_autostart(const char* slug, bool enabled) {
+    (void)slug;
+    (void)enabled;
+    return false;
+}
+
+plugin_context_t* plugin_manager_get_by_slug(const char* slug) {
+    (void)slug;
+    return NULL;
+}
+
+bool plugin_manager_has_running_services(void) {
+    return false;
+}
+
+plugin_context_t* plugin_manager_load(const char* plugin_path) {
+    (void)plugin_path;
+    return NULL;
+}
+
+bool plugin_manager_unload(plugin_context_t* ctx) {
+    (void)ctx;
+    return false;
+}
+
+bool plugin_manager_start_service(plugin_context_t* ctx) {
+    (void)ctx;
+    return false;
+}
+
+bool plugin_manager_stop_service(plugin_context_t* ctx) {
+    (void)ctx;
+    return false;
+}
+
+void plugin_manager_shutdown(void) {
+}
+
+int plugin_api_render_status_widgets(pax_buf_t* buffer, int x_right, int y, int height) {
+    (void)buffer;
+    (void)x_right;
+    (void)y;
+    (void)height;
+    return 0;
+}
+#endif  // CONFIG_ENABLE_LAUNCHERPLUGINS
+
+// ---- Network: there is none ----------------------------------------------------------------------------------------
+
+struct http_session {
+    http_result_t last_result;
+};
+
+http_session_t http_session_begin(const char* initial_url) {
+    (void)initial_url;
+    http_session_t session = calloc(1, sizeof(struct http_session));
+    if (session != NULL) {
+        session->last_result = HTTP_RESULT_OK;
+    }
+    return session;
+}
+
+void http_session_set_callback(http_session_t session, download_callback_t callback, const char* text) {
+    (void)session;
+    (void)callback;
+    (void)text;
+}
+
+bool http_session_download_ram(http_session_t session, const char* url, uint8_t** ptr, size_t* size) {
+    (void)url;
+    (void)ptr;
+    (void)size;
+    if (session) session->last_result = HTTP_RESULT_TIMEOUT;
+    return false;
+}
+
+bool http_session_post_ram(http_session_t session, const char* url, const char* content_type, const char* body,
+                           size_t body_length, uint8_t** ptr, size_t* size) {
+    (void)content_type;
+    (void)body;
+    (void)body_length;
+    return http_session_download_ram(session, url, ptr, size);
+}
+
+bool http_session_download_file(http_session_t session, const char* url, const char* path) {
+    (void)url;
+    (void)path;
+    if (session) session->last_result = HTTP_RESULT_TIMEOUT;
+    return false;
+}
+
+http_result_t http_session_get_last_result(http_session_t session) {
+    return session ? session->last_result : HTTP_RESULT_OTHER;
+}
+
+void http_session_end(http_session_t session) {
+    free(session);
+}
+
+esp_err_t download_icons(bool delete_old_files) {
+    (void)delete_old_files;
+    return ESP_FAIL;
+}
+
+void ota_update(char* ota_url, ota_status_cb_t status_cb) {
+    (void)ota_url;
+    if (status_cb) status_cb("Not available in the simulator", 0);
+}
+
+static bool ntp_enabled = true;
+
+bool ntp_get_enabled(void) {
+    return ntp_enabled;
+}
+
+void ntp_set_enabled(bool enabled) {
+    ntp_enabled = enabled;
+}
+
+// ---- Other hardware ------------------------------------------------------------------------------------------------
+
+esp_err_t signature_sign(uint8_t* data, size_t data_length, uint8_t* signature) {
+    (void)data;
+    (void)data_length;
+    (void)signature;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t signature_read_public_key(uint8_t* public_key) {
+    (void)public_key;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+void usb_resume_log_output(void) {
+}
+
+void test_audio(void) {
+}

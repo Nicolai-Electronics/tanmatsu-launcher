@@ -1,4 +1,5 @@
 #include "bsp/input.h"
+#include "common/device.h"
 #include "common/display.h"
 #include "freertos/idf_additions.h"
 #include "gui_edit.h"
@@ -29,7 +30,7 @@ void menu_textedit(pax_buf_t* buffer, gui_theme_t* theme, const char* title, cha
     ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
     render(buffer, theme, false, true, title);
 
-    if (bsp_input_needs_on_screen_keyboard()) {
+    if (!device_text_entry_inline()) {
         gui_osk_ctx_t kb_ctx = {0};
         float         w      = 260;
         float         h      = 180;

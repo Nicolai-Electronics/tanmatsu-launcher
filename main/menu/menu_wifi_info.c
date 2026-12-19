@@ -9,6 +9,7 @@
 #include "gui_style.h"
 #include "icons.h"
 #include "lwipopts.h"
+#include "gui_elements.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
 #include "pax_fonts.h"
@@ -61,101 +62,43 @@ static const char* ip6_addr_type_to_string(esp_ip6_addr_type_t type) {
     }
 }
 
-static void render(bool partial, bool icons) {
-    gui_theme_t* theme  = get_theme();
-    pax_buf_t*   buffer = display_get_buffer();
-
-    char message_buffer[128] = {0};
-
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    if (!partial || icons) {
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_INFO), "WiFi information"}}), 1,
-                                     FOOTER_LEFT, FOOTER_RIGHT);
+// The connection details (read once, when the screen opens)
+static void fill(pgui_elem_t* text) {
+    bool connected = get_connection_info();
+    if (!connected) {
+        gui_text_add_line(text, "Not connected to a network");
+        return;
     }
-    if (!partial) {
-        bool connected = get_connection_info();
-        if (!connected) {
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                          position.y0 + 18 * 0, "Not connected to a network");
-        } else {
-            esp_netif_ip_info_t ip_info;
-            esp_netif_get_ip_info(wifi_get_netif(), &ip_info);
+    esp_netif_ip_info_t ip_info;
+    esp_netif_get_ip_info(wifi_get_netif(), &ip_info);
 
-            esp_ip6_addr_t ip6[LWIP_IPV6_NUM_ADDRESSES];
-            int            ip6_addrs = esp_netif_get_all_ip6(wifi_get_netif(), ip6);
+    esp_ip6_addr_t ip6[LWIP_IPV6_NUM_ADDRESSES];
+    int            ip6_addrs = esp_netif_get_all_ip6(wifi_get_netif(), ip6);
 
-            snprintf(message_buffer, sizeof(message_buffer), "SSID: %s", connected_ap.ssid);
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                          position.y0 + 18 * 0, message_buffer);
-            snprintf(message_buffer, sizeof(message_buffer), "BSSID: %02x:%02x:%02x:%02x:%02x:%02x",
-                     connected_ap.bssid[0], connected_ap.bssid[1], connected_ap.bssid[2], connected_ap.bssid[3],
-                     connected_ap.bssid[4], connected_ap.bssid[5]);
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                          position.y0 + 18 * 1, message_buffer);
-            snprintf(message_buffer, sizeof(message_buffer), "Channel: %d", connected_ap.primary);
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                          position.y0 + 18 * 2, message_buffer);
-            snprintf(message_buffer, sizeof(message_buffer), "RSSI: %d dBm", connected_ap.rssi);
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                          position.y0 + 18 * 3, message_buffer);
-
-            snprintf(message_buffer, sizeof(message_buffer), "IP address: " IPSTR, IP2STR(&ip_info.ip));
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                          position.y0 + 18 * 5, message_buffer);
-            snprintf(message_buffer, sizeof(message_buffer), "Gateway: " IPSTR, IP2STR(&ip_info.gw));
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                          position.y0 + 18 * 6, message_buffer);
-            snprintf(message_buffer, sizeof(message_buffer), "Netmask: " IPSTR, IP2STR(&ip_info.netmask));
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                          position.y0 + 18 * 7, message_buffer);
-
-            if (ip6_addrs > 0) {
-                snprintf(message_buffer, sizeof(message_buffer), "IPv6 addresses:");
-                pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                              position.y0 + 18 * 8, message_buffer);
-
-                for (int j = 0; j < ip6_addrs; ++j) {
-                    esp_ip6_addr_type_t ipv6_type = esp_netif_ip6_get_addr_type(&(ip6[j]));
-                    snprintf(message_buffer, sizeof(message_buffer), "- %s: " IPV6STR,
-                             ip6_addr_type_to_string(ipv6_type), IPV62STR(ip6[j]));
-                    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                                  position.y0 + 18 * (9 + j), message_buffer);
-                }
-            }
+    gui_text_add_line(text, "SSID: %s", connected_ap.ssid);
+    gui_text_add_line(text, "BSSID: %02x:%02x:%02x:%02x:%02x:%02x", connected_ap.bssid[0], connected_ap.bssid[1],
+                      connected_ap.bssid[2], connected_ap.bssid[3], connected_ap.bssid[4], connected_ap.bssid[5]);
+    gui_text_add_line(text, "Channel: %d", connected_ap.primary);
+    gui_text_add_line(text, "RSSI: %d dBm", connected_ap.rssi);
+    gui_text_add_blank(text);
+    gui_text_add_line(text, "IP address: " IPSTR, IP2STR(&ip_info.ip));
+    gui_text_add_line(text, "Gateway: " IPSTR, IP2STR(&ip_info.gw));
+    gui_text_add_line(text, "Netmask: " IPSTR, IP2STR(&ip_info.netmask));
+    if (ip6_addrs > 0) {
+        gui_text_add_line(text, "IPv6 addresses:");
+        for (int j = 0; j < ip6_addrs; ++j) {
+            esp_ip6_addr_type_t ipv6_type = esp_netif_ip6_get_addr_type(&(ip6[j]));
+            gui_text_add_line(text, "- %s: " IPV6STR, ip6_addr_type_to_string(ipv6_type), IPV62STR(ip6[j]));
         }
     }
-    display_blit_buffer(buffer);
 }
 
 void menu_wifi_info(void) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    render(false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                                return;
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(true, true);
-        }
+    gui_theme_t* theme = get_theme();
+    pgui_elem_t* text  = gui_text_new(theme->menu.text_font, 16, 18);
+    if (text != NULL) {
+        fill(text);
     }
+    menu_run_text(text, ((gui_element_icontext_t[]){{get_icon(ICON_INFO), "WiFi information"}}), 1, FOOTER_LEFT,
+                  FOOTER_RIGHT, NULL);
 }

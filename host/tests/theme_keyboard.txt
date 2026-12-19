@@ -1,0 +1,26 @@
+# Theme list: the action marks the chosen theme and switches the theme live
+devices tanmatsu hackaday2025
+key right
+key right
+key right
+key return
+key right
+key right
+key return
+shot theme
+key down
+key return
+shot theme_dark
+key down
+key down
+key return
+shot theme_blue
+key up
+key up
+key up
+key return
+shot theme_light_again
+key esc
+shot settings
+key esc
+shot home

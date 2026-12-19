@@ -1,0 +1,26 @@
+# Hardware test list, reached through Settings and Tools
+devices mch2022
+key menu
+key left
+key left
+key left
+key gamepad_a
+key down
+key down
+key down
+key gamepad_a
+shot hardware_test
+key down
+key down
+shot usb_power_selected
+key gamepad_a
+shot usb_power_toggled
+key down
+key gamepad_a
+shot backlight_toggled
+key up
+key up
+key up
+shot first_item
+key gamepad_b
+shot tools

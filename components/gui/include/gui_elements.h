@@ -1,0 +1,72 @@
+#pragma once
+
+// pgui element types that look exactly like the launcher's menus (step 2 of PLAN.md). They draw with the same code
+// as menu_render() and menu_render_grid(), so a screen built from them is pixel-identical to the old one.
+//
+// - gui_list: a vertical list of rows (menu_render()). Up/Down move the selection with wrap-around, the list scrolls
+//   to keep it visible and shows the 4 px scrollbar when the rows don't fit.
+// - gui_grid: a grid of tiles (menu_render_grid()), theme->menu.grid_horizontal_count x grid_vertical_count cells.
+//   Left/Right move by one, Up/Down by one row (both with wrap-around, like menu_navigate_next/previous_row()).
+// - gui_list_item: a row: icon, label, and either a value (label/value halves) or right-aligned text.
+// - gui_tile: a grid cell: icon above a centered label.
+//
+// Accept (Return / A / joystick press) on a list or grid runs the selected item's callback (pgui_set_callback()), or
+// else the container's own callback; use pgui_get_selection() on the container to see which item. Other keys are left
+// to the screen.
+//
+// Containers are pgui containers: add items with pgui_child_append(). They draw no background or border of their own;
+// the area they don't cover keeps what the screen drew there, as in the old code. Item strings are copied.
+
+#include <stdbool.h>
+#include <stddef.h>
+#include "gui_menu.h"
+#include "gui_style.h"
+#include "pax_gui.h"
+#include "pax_types.h"
+
+// The launcher theme to draw with. Set before drawing or handling events (gui_screen_run() does this).
+void               gui_elements_set_theme(gui_theme_t const* theme);
+gui_theme_t const* gui_elements_get_theme(void);
+
+pgui_elem_t* gui_list_new(void);
+pgui_elem_t* gui_grid_new(void);
+
+pgui_elem_t* gui_list_item_new(char const* label, pax_buf_t* icon);
+pgui_elem_t* gui_tile_new(char const* label, pax_buf_t* icon);
+
+// Item contents (list items and tiles). NULL removes the value or right-aligned text. Marks the item for redrawing
+// (values and right-aligned text only when they changed).
+void        gui_item_set_label(pgui_elem_t* item, char const* label);
+void        gui_item_set_icon(pgui_elem_t* item, pax_buf_t* icon);
+void        gui_item_set_value(pgui_elem_t* item, char const* value);
+void        gui_item_set_right_text(pgui_elem_t* item, char const* text);
+char const* gui_item_get_label(pgui_elem_t* item);
+char const* gui_item_get_value(pgui_elem_t* item);
+
+// Lists: let Left/Right move to the previous/next item too (as the home menu on kami does). Off by default: on
+// other screens Left/Right are free for the screen.
+void gui_list_set_horizontal_keys(pgui_elem_t* list, bool enable);
+
+// Move the selection of a list or grid by steps items, one at a time with wrap-around (as the keys do).
+void gui_container_move(pgui_elem_t* container, int steps);
+
+// Select an item of a list or grid (scrolling it into view). Marks the changed items for redrawing.
+void gui_container_select(pgui_elem_t* container, size_t index);
+
+// Builds a list or grid with the items of a menu_t (labels, icons, values, right-aligned text, selection), for screens
+// that still build a menu_t. Each item's userdata is the menu item's callback_arguments. The menu_t isn't changed or
+// kept; free both independently.
+pgui_elem_t* gui_menu_build(menu_t* menu, bool grid);
+
+// Lines of text in one font, size and line pitch, drawn from the element's top-left in the theme's foreground color,
+// without a background (as the information screens drew them onto the cleared content area). gui_text_add_blank()
+// leaves a gap. The screen redraws fully after the lines change (the old text isn't erased).
+pgui_elem_t* gui_text_new(pax_font_t const* font, float size, float line_height);
+void         gui_text_clear(pgui_elem_t* text);
+void         gui_text_add_line(pgui_elem_t* text, char const* format, ...) __attribute__((format(printf, 2, 3)));
+void         gui_text_add_blank(pgui_elem_t* text);  // An empty line (a gap)
+// Font, size and pitch, and color (0: the theme's foreground) of the lines added after this. gui_text_clear() goes
+// back to the values given to gui_text_new().
+void         gui_text_set_style(pgui_elem_t* text, pax_font_t const* font, float size, float line_height);
+void         gui_text_set_color(pgui_elem_t* text, pax_col_t color);
+size_t       gui_text_line_count(pgui_elem_t* text);

@@ -1,3 +1,4 @@
+#include <stdatomic.h>
 #include <string.h>
 #include "bsp/input.h"
 #include "bsp/power.h"
@@ -8,8 +9,28 @@
 #include "usb/hid_usage_keyboard.h"
 #include "usb/hid_usage_mouse.h"
 #include "usb/usb_host.h"
+#include "hid_keyboard.h"
 
 static const char* TAG = "hid_kbd";
+
+/* --- Connected keyboards --- */
+
+static atomic_int connected_keyboards = 0;
+
+bool hid_kbd_is_connected(void) {
+    return atomic_load(&connected_keyboards) > 0;
+}
+
+static void keyboard_connection_changed(bool connected) {
+    int previous = atomic_fetch_add(&connected_keyboards, connected ? 1 : -1);
+    if ((connected && previous == 0) || (!connected && previous == 1)) {
+        bsp_input_event_t event = {
+            .type        = INPUT_EVENT_TYPE_ACTION,
+            .args_action = {.type = HID_KBD_ACTION_TYPE_CONNECTED, .state = connected},
+        };
+        bsp_input_inject_event(&event);
+    }
+}
 
 /* --- HID → BSP scancode mapping --- */
 
@@ -670,6 +691,9 @@ void hid_host_interface_callback(hid_host_device_handle_t hid_device_handle, con
         case HID_HOST_INTERFACE_EVENT_DISCONNECTED:
             ESP_LOGI(TAG, "HID Device, protocol '%s' DISCONNECTED", hid_proto_name_str[dev_params.proto]);
             ESP_ERROR_CHECK(hid_host_device_close(hid_device_handle));
+            if (HID_PROTOCOL_KEYBOARD == dev_params.proto) {
+                keyboard_connection_changed(false);
+            }
             break;
         case HID_HOST_INTERFACE_EVENT_TRANSFER_ERROR:
             ESP_LOGI(TAG, "HID Device, protocol '%s' TRANSFER_ERROR", hid_proto_name_str[dev_params.proto]);
@@ -707,6 +731,9 @@ void hid_host_device_event(hid_host_device_handle_t hid_device_handle, const hid
                     }
                 }
                 ESP_ERROR_CHECK(hid_host_device_start(hid_device_handle));
+                if (HID_PROTOCOL_KEYBOARD == dev_params.proto) {
+                    keyboard_connection_changed(true);
+                }
             }
             break;
         default:

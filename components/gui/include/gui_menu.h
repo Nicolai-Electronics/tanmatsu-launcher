@@ -8,6 +8,7 @@ extern "C" {
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 #include "gui_style.h"
 
 typedef bool (*menu_callback_t)();
@@ -64,6 +65,12 @@ const char*  menu_get_label(menu_t* menu, size_t position);
 
 void menu_render(pax_buf_t* pax_buffer, menu_t* menu, pax_vec2_t position, gui_theme_t* theme, bool partial);
 void menu_render_grid(pax_buf_t* pax_buffer, menu_t* menu, pax_vec2_t position, gui_theme_t* theme, bool partial);
+
+// One list row / one grid cell, as drawn by menu_render() / menu_render_grid() (also used by the pgui elements)
+void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme_t* theme, pax_vec2_t position,
+                      float current_position_y, bool selected);
+void menu_render_grid_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme_t* theme, float item_position_x,
+                           float item_position_y, float entry_width, float entry_height, bool selected);
 
 #ifdef __cplusplus
 }

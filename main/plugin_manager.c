@@ -24,6 +24,11 @@
 #ifdef CONFIG_ENABLE_AUDIOMIXER
 #include "audio_mixer.h"
 #endif
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32S31)
+#include "hid_keyboard.h"
+_Static_assert(ASP_INPUT_ACTION_TYPE_USB_KEYBOARD == HID_KBD_ACTION_TYPE_CONNECTED,
+               "The USB keyboard action type differs between the plugin API and the USB host component");
+#endif
 
 static const char* TAG = "plugin_mgr";
 

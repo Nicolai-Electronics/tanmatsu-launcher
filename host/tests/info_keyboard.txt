@@ -1,0 +1,22 @@
+# Text screens: About and WiFi information
+devices tanmatsu hackaday2025
+key f3
+key up
+key return
+shot about
+key esc
+key esc
+key right
+key right
+key right
+key return
+key right
+key right
+key right
+key return
+key f6
+shot wifi_info
+key esc
+key esc
+key esc
+shot home

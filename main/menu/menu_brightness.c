@@ -9,7 +9,9 @@
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"
+#include "gui_elements.h"
 #include "menu/menu_helpers.h"
+#include "menu/screen_run.h"
 #include "menu/message_dialog.h"
 #include "nvs_settings.h"
 #include "nvs_settings_helpers.h"
@@ -27,34 +29,34 @@ typedef enum {
 
 #define NVS_KEY_LCD_VCOM "lcd_vcom"
 
-static void render(menu_t* menu, bool partial, bool icons) {
-    pax_buf_t*   buffer = display_get_buffer();
-    gui_theme_t* theme  = get_theme();
+// Test pattern in the bottom left corner, above the footer: only when the whole list still fits above it (on the
+// small displays the pattern would cover the list and the header)
+#define PATTERN_SIZE    128
+#define PATTERN_SPACING 32
 
-    pax_vec2_t position = menu_calc_position(buffer, theme);
+static bool pattern_fits(size_t item_count) {
+    pax_buf_t*   buffer   = display_get_buffer();
+    gui_theme_t* theme    = get_theme();
+    pax_vec2_t   position = menu_calc_position(buffer, theme);
+    return position.y1 - position.y0 - PATTERN_SIZE >= item_count * theme->menu.list_entry_height;
+}
 
-    // Test pattern in the bottom left corner, above the footer. The menu area is reduced so it doesn't cover it
-    const int pattern_size    = 128;
-    const int pattern_spacing = 32;
-    int       pattern_x       = position.x0;
-    int       pattern_y       = position.y1 - pattern_size;
-    position.y1               = pattern_y;
-
-    if (!partial || icons) {
-#if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_BRIGHTNESS), "Brightness"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
-#else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_BRIGHTNESS), "Brightness"}}), 1,
-            ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2,
-            ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ← / → Change brightness | ⏎ Select"}}), 1);
-#endif
+static void draw_pattern(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
+    if (!full || screen->reserve_bottom == 0) {
+        return;
     }
+    pax_vec2_t position  = menu_calc_position(buffer, get_theme());
+    int        pattern_x = position.x0;
+    int        pattern_y = position.y1 - PATTERN_SIZE;
+    pax_simple_rect(buffer, 0xFF552075, pattern_x, pattern_y, PATTERN_SIZE, PATTERN_SIZE);
+    int lines_x = pattern_x + PATTERN_SIZE + PATTERN_SPACING;
+    for (int line = 0; line < PATTERN_SIZE; line++) {
+        pax_simple_rect(buffer, (line & 1) ? 0xFFFFFFFF : 0xFF000000, lines_x, pattern_y + line, PATTERN_SIZE, 1);
+    }
+}
 
+// The current values; read again every refresh and after every change
+static void update_values(pgui_elem_t* list) {
     uint8_t display_brightness = 100;
     nvs_settings_get_display_brightness(&display_brightness, DEFAULT_DISPLAY_BRIGHTNESS);
 
@@ -67,28 +69,17 @@ static void render(menu_t* menu, bool partial, bool icons) {
     size_t position_index = 0;
     char   value_buffer[16];
     snprintf(value_buffer, sizeof(value_buffer), "%u%%", display_brightness);
-    menu_set_value(menu, position_index++, value_buffer);
+    gui_item_set_value(pgui_child_get(list, position_index++), value_buffer);
     snprintf(value_buffer, sizeof(value_buffer), "%u%%", keyboard_brightness);
-    menu_set_value(menu, position_index++, value_buffer);
+    gui_item_set_value(pgui_child_get(list, position_index++), value_buffer);
     snprintf(value_buffer, sizeof(value_buffer), "%u%%", led_brightness);
-    menu_set_value(menu, position_index++, value_buffer);
-    uint8_t lcd_vcom = 0;
-    if (position_index < menu_get_length(menu) && bsp_display_get_vcom(&lcd_vcom) == ESP_OK) {
+    gui_item_set_value(pgui_child_get(list, position_index++), value_buffer);
+    uint8_t      lcd_vcom = 0;
+    pgui_elem_t* vcom     = pgui_child_get(list, (ptrdiff_t)position_index);
+    if (vcom != NULL && bsp_display_get_vcom(&lcd_vcom) == ESP_OK) {
         snprintf(value_buffer, sizeof(value_buffer), "%u", lcd_vcom);
-        menu_set_value(menu, position_index++, value_buffer);
+        gui_item_set_value(vcom, value_buffer);
     }
-
-    menu_render(buffer, menu, position, theme, partial);
-
-    if (!partial) {
-        pax_simple_rect(buffer, 0xFF552075, pattern_x, pattern_y, pattern_size, pattern_size);
-        int lines_x = pattern_x + pattern_size + pattern_spacing;
-        for (int line = 0; line < pattern_size; line++) {
-            pax_simple_rect(buffer, (line & 1) ? 0xFFFFFFFF : 0xFF000000, lines_x, pattern_y + line, pattern_size, 1);
-        }
-    }
-
-    display_blit_buffer(buffer);
 }
 
 static void adjust_lcd_vcom(int8_t direction) {
@@ -154,10 +145,38 @@ void adjust_setting(menu_setting_t setting, int8_t direction) {
     device_settings_apply();
 }
 
-void menu_settings_brightness(void) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
+// Left/Right change the selected setting; the whole screen is redrawn, as before
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    int8_t direction = 0;
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_LEFT:
+            direction = -1;
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_RIGHT:
+            direction = 1;
+            break;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+    if (!event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_HANDLED;
+    }
+    pgui_elem_t* item = pgui_child_get(screen->root, pgui_get_selection(screen->root));
+    if (item != NULL) {
+        adjust_setting((menu_setting_t)pgui_get_userdata(item), direction);
+    }
+    update_values(screen->root);
+    return GUI_SCREEN_INPUT_REDRAW;
+}
 
+static void on_refresh(gui_screen_t* screen) {
+    update_values(screen->root);
+}
+
+void menu_settings_brightness(void) {
     menu_t menu = {0};
     menu_initialize(&menu);
     menu_insert_item_value(&menu, "Display backlight brightness", "", NULL, (void*)SETTING_DISPLAY_BACKLIGHT_BRIGHTNESS,
@@ -169,58 +188,35 @@ void menu_settings_brightness(void) {
     if (bsp_display_get_vcom(&lcd_vcom) == ESP_OK) {
         menu_insert_item_value(&menu, "Display VCOM", "", NULL, (void*)SETTING_LCD_VCOM, -1);
     }
-
-    render(&menu, false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                menu_free(&menu);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(&menu, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(&menu, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                render(&menu, false, true);
-                                break;
-                            }
-                            case BSP_INPUT_NAVIGATION_KEY_LEFT: {
-                                void* arg = menu_get_callback_args(&menu, menu_get_position(&menu));
-                                adjust_setting((menu_setting_t)arg, -1);
-                                render(&menu, false, true);
-                                break;
-                            }
-                            case BSP_INPUT_NAVIGATION_KEY_RIGHT: {
-                                void* arg = menu_get_callback_args(&menu, menu_get_position(&menu));
-                                adjust_setting((menu_setting_t)arg, 1);
-                                render(&menu, false, true);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(&menu, true, true);
-        }
+    size_t       item_count = menu_get_length(&menu);
+    pgui_elem_t* list       = gui_menu_build(&menu, false);
+    menu_free(&menu);
+    if (list == NULL) {
+        return;
     }
+    update_values(list);
+
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#else
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ← / → Change brightness | ⏎ Select"}};
+#endif
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_BRIGHTNESS), "Brightness"}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_right,
+        .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+        .home_is_back       = true,
+        .reserve_bottom     = pattern_fits(item_count) ? PATTERN_SIZE : 0,
+        .on_input           = on_input,
+        .on_refresh         = on_refresh,
+        .on_draw            = draw_pattern,
+    };
+    gui_screen_run(&screen);
+    pgui_delete_recursive(list);
 }

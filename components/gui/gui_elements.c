@@ -1,0 +1,642 @@
+#include "gui_elements.h"
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "gui_menu.h"
+#include "pax_gfx.h"
+
+#define LIST_SCROLLBAR_SPACE 8  // Width the rows give up for the scrollbar, as in menu_render()
+
+static gui_theme_t const* current_theme = NULL;
+
+void gui_elements_set_theme(gui_theme_t const* theme) {
+    current_theme = theme;
+}
+
+gui_theme_t const* gui_elements_get_theme(void) {
+    return current_theme;
+}
+
+// ---- Common ----------------------------------------------------------------------------------------------------------
+
+static pgui_type_t* type_list      = NULL;
+static pgui_type_t* type_grid      = NULL;
+static pgui_type_t* type_list_item = NULL;
+static pgui_type_t* type_tile      = NULL;
+static pgui_type_t* type_text      = NULL;
+
+typedef struct {
+    bool      grid;
+    size_t    first_visible;  // Index of the first visible item
+    pax_vec2i pos;            // Absolute position, from the last layout
+    size_t    previous;       // Previously selected item (menu_t's previous_position)
+    bool      full_pending;   // Draw everything next time (after a layout or a scroll)
+    bool      scrolled;       // The visible items changed since the last draw
+    bool      horizontal;     // Lists: Left/Right also move to the previous/next item
+} container_data_t;
+
+typedef struct {
+    char*      label;
+    pax_buf_t* icon;
+    char*      value;
+    char*        right_text;
+    bool         tile;
+    bool         changed;    // Contents changed: the container redraws it
+    pgui_elem_t* container;  // Set when added to a list or grid
+} item_data_t;
+
+// The launcher draws without clipping: keep the parent's clip rectangle for the children
+static void no_clip(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme, uint32_t flags) {
+    (void)gfx;
+    (void)pos;
+    (void)elem;
+    (void)theme;
+    (void)flags;
+}
+
+static size_t child_count(pgui_elem_t* container) {
+    size_t count = 0;
+    while (pgui_child_get(container, (ptrdiff_t)count) != NULL) {
+        count++;
+    }
+    return count;
+}
+
+static void init_elem(pgui_elem_t* elem) {
+    pgui_enable_flags(elem, PGUI_FLAG_NOBACKGROUND | PGUI_FLAG_NOBORDER | PGUI_FLAG_NOPADDING);
+}
+
+// ---- Containers: layout ----------------------------------------------------------------------------------------------
+
+// Number of items that fit, as menu_render() / menu_render_grid() compute it
+static size_t max_visible(container_data_t const* data, pax_vec2i size) {
+    gui_theme_t const* theme = current_theme;
+    if (data->grid) {
+        return (size_t)(theme->menu.grid_horizontal_count * theme->menu.grid_vertical_count);
+    }
+    float remaining_height = size.y;
+    return remaining_height / theme->menu.list_entry_height;
+}
+
+// Positions the items for the current selection and scroll offset. Returns true if the list scrolled.
+static bool container_layout(pgui_elem_t* container) {
+    container_data_t* data  = pgui_get_custom_data(container);
+    gui_theme_t const* theme = current_theme;
+    if (theme == NULL) {
+        return false;
+    }
+    pax_vec2i size      = pgui_get_size(container);
+    size_t    count     = child_count(container);
+    size_t    max_items = max_visible(data, size);
+    ptrdiff_t selected  = pgui_get_selection(container);
+    size_t    position  = selected < 0 ? 0 : (size_t)selected;
+    size_t    previous  = data->first_visible;
+    if (max_items == 0) {
+        return false;
+    }
+
+    if (data->grid) {
+        size_t columns           = theme->menu.grid_horizontal_count;
+        size_t rows              = theme->menu.grid_vertical_count;
+        size_t current_row       = position / columns;
+        size_t first_visible_row = data->first_visible / columns;
+        size_t last_visible_row  = first_visible_row + rows - 1;
+        if (current_row < first_visible_row) {
+            first_visible_row = current_row;
+        }
+        if (current_row > last_visible_row) {
+            first_visible_row = current_row - rows + 1;
+        }
+        data->first_visible = first_visible_row * columns;
+
+        float grid_width   = size.x - (count > max_items ? LIST_SCROLLBAR_SPACE : 0);
+        float entry_width  = floorf((grid_width - (theme->menu.horizontal_margin * (columns + 1))) / columns);
+        float entry_height = floorf((size.y - (theme->menu.vertical_margin * (rows + 1))) / rows);
+        for (size_t index = 0; index < count; index++) {
+            pgui_elem_t* item = pgui_child_get(container, (ptrdiff_t)index);
+            if (index < data->first_visible || index >= data->first_visible + max_items) {
+                pgui_enable_flags(item, PGUI_FLAG_HIDDEN);
+                continue;
+            }
+            size_t cell = index - data->first_visible;
+            float  x    = data->pos.x + theme->menu.horizontal_margin +
+                      ((cell % columns) * (entry_width + theme->menu.horizontal_margin));
+            float y = data->pos.y + theme->menu.vertical_margin +
+                      ((cell / columns) * (entry_height + theme->menu.vertical_margin));
+            pgui_disable_flags(item, PGUI_FLAG_HIDDEN);
+            pgui_set_pos2(item, (int)x, (int)y);
+            pgui_set_size2(item, (int)entry_width, (int)entry_height);
+        }
+    } else {
+        if (position < data->first_visible) {
+            data->first_visible = position;
+        }
+        if (position > data->first_visible + max_items - 1) {
+            data->first_visible = position - max_items + 1;
+        }
+        int width = size.x - (count > max_items ? LIST_SCROLLBAR_SPACE : 0);
+        int height = theme->menu.list_entry_height;
+        for (size_t index = 0; index < count; index++) {
+            pgui_elem_t* item = pgui_child_get(container, (ptrdiff_t)index);
+            if (index < data->first_visible || index >= data->first_visible + max_items) {
+                pgui_enable_flags(item, PGUI_FLAG_HIDDEN);
+                continue;
+            }
+            pgui_disable_flags(item, PGUI_FLAG_HIDDEN);
+            pgui_set_pos2(item, data->pos.x, data->pos.y + height * (int)(index - data->first_visible));
+            pgui_set_size2(item, width, height);
+        }
+    }
+    return data->first_visible != previous;
+}
+
+static void container_calc2(pax_vec2i gfx_size, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme,
+                            uint32_t flags) {
+    (void)gfx_size;
+    (void)theme;
+    (void)flags;
+    container_data_t* data = pgui_get_custom_data(elem);
+    data->pos              = pos;
+    container_layout(elem);
+    data->full_pending = true;
+}
+
+// ---- Containers: drawing ---------------------------------------------------------------------------------------------
+
+// The scrollbar, exactly as menu_render() / menu_render_grid() draw it
+static void draw_scrollbar(pax_buf_t* buffer, pax_vec2_t position, size_t item_offset, size_t max_items,
+                           size_t length) {
+    gui_theme_t const* theme         = current_theme;
+    float              fractionStart = item_offset / (length * 1.0);
+    float              fractionEnd   = (item_offset + max_items) / (length * 1.0);
+    if (fractionEnd > 1.0) fractionEnd = 1.0;
+    float scrollbarHeight = (position.y1 - position.y0) - 2;
+    float scrollbarStart  = scrollbarHeight * fractionStart;
+    float scrollbarEnd    = scrollbarHeight * fractionEnd;
+    pax_simple_rect(buffer, theme->menu.palette.color_active_background, position.x1 - 5, position.y0 + 1, 4,
+                    scrollbarHeight);
+    pax_simple_rect(buffer, theme->menu.palette.color_highlight_primary, position.x1 - 5,
+                    position.y0 + 1 + scrollbarStart, 4, scrollbarEnd - scrollbarStart);
+}
+
+static void item_render(pax_buf_t* gfx, pgui_elem_t* item, bool selected);
+
+// Draws like menu_render() / menu_render_grid(): items in index order; after a selection change (partial) only the
+// previous and the new item, unless the visible items changed (or, for lists, a scrollbar is shown). The draw order
+// and the set of redrawn items matter: a selected row's outline reaches 1 px into the next row, and long grid labels
+// reach into the neighbouring cells.
+static void container_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme,
+                           uint32_t flags) {
+    (void)theme;
+    (void)flags;
+    gui_theme_t const* gtheme = current_theme;
+    if (gtheme == NULL) {
+        return;
+    }
+    container_data_t* data      = pgui_get_custom_data(elem);
+    pax_vec2i         size      = pgui_get_size(elem);
+    size_t            count     = child_count(elem);
+    size_t            max_items = max_visible(data, size);
+    pax_vec2_t        position  = {pos.x, pos.y, pos.x + size.x, pos.y + size.y};
+    ptrdiff_t         selected  = pgui_get_selection(elem);
+    bool              partial   = !data->full_pending;
+    bool              scrolled  = data->scrolled;
+
+    for (size_t index = data->first_visible; index < data->first_visible + max_items && index < count; index++) {
+        pgui_elem_t* item    = pgui_child_get(elem, (ptrdiff_t)index);
+        item_data_t* content = pgui_get_custom_data(item);
+        if (partial && index != data->previous && (ptrdiff_t)index != selected && !scrolled &&
+            (data->grid || count <= max_items) && !content->changed) {
+            continue;
+        }
+        item_render(gfx, item, (ptrdiff_t)index == selected);
+    }
+    for (size_t index = 0; index < count; index++) {
+        item_data_t* content = pgui_get_custom_data(pgui_child_get(elem, (ptrdiff_t)index));
+        content->changed     = false;
+    }
+
+    if (data->grid && !(partial && !scrolled)) {
+        // Empty cells after the last item (menu_render_grid() clears them too)
+        size_t columns      = gtheme->menu.grid_horizontal_count;
+        size_t rows         = gtheme->menu.grid_vertical_count;
+        float  width        = size.x - (count > max_items ? LIST_SCROLLBAR_SPACE : 0);
+        float  entry_width  = floorf((width - (gtheme->menu.horizontal_margin * (columns + 1))) / columns);
+        float  entry_height = floorf((size.y - (gtheme->menu.vertical_margin * (rows + 1))) / rows);
+        for (size_t index = count; index < data->first_visible + max_items; index++) {
+            size_t cell = index - data->first_visible;
+            float  x    = pos.x + gtheme->menu.horizontal_margin +
+                      ((cell % columns) * (entry_width + gtheme->menu.horizontal_margin));
+            float y = pos.y + gtheme->menu.vertical_margin +
+                      ((cell / columns) * (entry_height + gtheme->menu.vertical_margin));
+            pax_simple_rect(gfx, gtheme->menu.palette.color_background, x, y, entry_width, entry_height);
+        }
+    }
+    if (count > max_items) {
+        draw_scrollbar(gfx, position, data->first_visible, max_items, count);
+    }
+    data->full_pending = false;
+    data->scrolled     = false;
+}
+
+// ---- Containers: selection and input ---------------------------------------------------------------------------------
+
+void gui_list_set_horizontal_keys(pgui_elem_t* list, bool enable) {
+    container_data_t* data = pgui_get_custom_data(list);
+    data->horizontal       = enable;
+}
+
+void gui_container_select(pgui_elem_t* container, size_t index) {
+    size_t count = child_count(container);
+    if (count == 0) {
+        return;
+    }
+    if (index >= count) {
+        index = count - 1;
+    }
+    container_data_t* data     = pgui_get_custom_data(container);
+    ptrdiff_t         previous = pgui_get_selection(container);
+    data->previous             = previous < 0 ? 0 : (size_t)previous;
+    if (previous >= 0 && (size_t)previous != index) {
+        pgui_disable_flags(pgui_child_get(container, previous), PGUI_FLAG_HIGHLIGHT);
+    }
+    pgui_set_selection(container, (ptrdiff_t)index);
+    pgui_enable_flags(pgui_child_get(container, (ptrdiff_t)index), PGUI_FLAG_HIGHLIGHT);
+    if (container_layout(container)) {
+        data->scrolled = true;
+    }
+    pgui_enable_flags(container, PGUI_FLAG_DIRTY);  // The container draws its items (see container_draw())
+}
+
+static void container_child_changed(pgui_elem_t* container) {
+    for (size_t index = 0; index < child_count(container); index++) {
+        item_data_t* item = pgui_get_custom_data(pgui_child_get(container, (ptrdiff_t)index));
+        if (item != NULL) item->container = container;
+    }
+    if (pgui_get_selection(container) < 0 && child_count(container) > 0) {
+        gui_container_select(container, 0);
+    }
+}
+
+// Moves the selection `steps` items forward (or back), wrapping around, like repeated menu_navigate_next/previous()
+void gui_container_move(pgui_elem_t* container, int steps) {
+    size_t count = child_count(container);
+    if (count == 0) {
+        return;
+    }
+    ptrdiff_t selected = pgui_get_selection(container);
+    size_t    position = selected < 0 ? 0 : (size_t)selected;
+    for (int i = 0; i < abs(steps); i++) {
+        if (steps > 0) {
+            position = (position + 1) % count;
+        } else {
+            position = position > 0 ? position - 1 : count - 1;
+        }
+    }
+    gui_container_select(container, position);
+}
+
+static pgui_resp_t container_event(pax_vec2i gfx_size, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme,
+                                   uint32_t flags, pgui_event_t event) {
+    (void)gfx_size;
+    (void)pos;
+    (void)theme;
+    (void)flags;
+    if (event.type == PGUI_EVENT_TYPE_RELEASE || current_theme == NULL) {
+        return PGUI_RESP_IGNORED;
+    }
+    container_data_t* data    = pgui_get_custom_data(elem);
+    int               columns = data->grid ? current_theme->menu.grid_horizontal_count : 1;
+    switch (event.input) {
+        case PGUI_INPUT_UP:
+            gui_container_move(elem, -columns);
+            return PGUI_RESP_CAPTURED;
+        case PGUI_INPUT_DOWN:
+            gui_container_move(elem, columns);
+            return PGUI_RESP_CAPTURED;
+        case PGUI_INPUT_LEFT:
+            if (!data->grid && !data->horizontal) return PGUI_RESP_IGNORED;
+            gui_container_move(elem, -1);
+            return PGUI_RESP_CAPTURED;
+        case PGUI_INPUT_RIGHT:
+            if (!data->grid && !data->horizontal) return PGUI_RESP_IGNORED;
+            gui_container_move(elem, 1);
+            return PGUI_RESP_CAPTURED;
+        case PGUI_INPUT_ACCEPT: {
+            if (event.type != PGUI_EVENT_TYPE_PRESS) return PGUI_RESP_CAPTURED;
+            pgui_elem_t* item = pgui_child_get(elem, pgui_get_selection(elem));
+            if (item != NULL && pgui_get_callback(item) != NULL) {
+                pgui_run_callback(item);
+            } else {
+                pgui_run_callback(elem);
+            }
+            return PGUI_RESP_CAPTURED;
+        }
+        default:
+            return PGUI_RESP_IGNORED;
+    }
+}
+
+static pgui_elem_t* container_new(pgui_type_t** type, char const* name, bool grid) {
+    if (*type == NULL) {
+        *type = pgui_type_create(name, PGUI_TYPE_ID_CUSTOM, sizeof(container_data_t));
+        pgui_type_set_attr(*type, PGUI_ATTR_CONTAINER | PGUI_ATTR_ABSPOS | PGUI_ATTR_SELECTABLE);
+        pgui_type_set_clip(*type, no_clip);
+        pgui_type_set_draw(*type, container_draw);
+        pgui_type_set_calc2(*type, container_calc2);
+        pgui_type_set_event(*type, container_event);
+        pgui_type_set_child(*type, container_child_changed);
+    }
+    pgui_elem_t* elem = pgui_new_custom(*type);
+    if (elem == NULL) {
+        return NULL;
+    }
+    init_elem(elem);
+    container_data_t* data = pgui_get_custom_data(elem);
+    data->grid             = grid;
+    return elem;
+}
+
+pgui_elem_t* gui_list_new(void) {
+    return container_new(&type_list, "gui_list", false);
+}
+
+pgui_elem_t* gui_grid_new(void) {
+    return container_new(&type_grid, "gui_grid", true);
+}
+
+// ---- Items -----------------------------------------------------------------------------------------------------------
+
+static menu_item_t item_as_menu_item(item_data_t const* data) {
+    return (menu_item_t){
+        .label              = data->label,
+        .icon               = data->icon,
+        .value              = data->value,
+        .right_aligned_text = data->right_text,
+    };
+}
+
+// Items are drawn by their container, in its order (container_draw())
+static void item_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme, uint32_t flags) {
+    (void)gfx;
+    (void)pos;
+    (void)elem;
+    (void)theme;
+    (void)flags;
+}
+
+static void item_render(pax_buf_t* gfx, pgui_elem_t* elem, bool selected) {
+    item_data_t* data = pgui_get_custom_data(elem);
+    menu_item_t  item = item_as_menu_item(data);
+    pax_vec2i    pos  = pgui_get_pos(elem);
+    pax_vec2i    size = pgui_get_size(elem);
+    if (data->tile) {
+        menu_render_grid_item(gfx, &item, (gui_theme_t*)current_theme, pos.x, pos.y, size.x, size.y, selected);
+    } else {
+        menu_render_item(gfx, &item, (gui_theme_t*)current_theme,
+                         (pax_vec2_t){pos.x, pos.y, pos.x + size.x, pos.y + size.y}, pos.y, selected);
+    }
+}
+
+static void item_delete(pgui_elem_t* elem) {
+    item_data_t* data = pgui_get_custom_data(elem);
+    free(data->label);
+    free(data->value);
+    free(data->right_text);
+}
+
+static void mark_changed(pgui_elem_t* item) {
+    item_data_t* data = pgui_get_custom_data(item);
+    data->changed     = true;
+    if (data->container != NULL) {
+        pgui_enable_flags(data->container, PGUI_FLAG_DIRTY);
+    }
+}
+
+static void replace_string(char** target, char const* value) {
+    free(*target);
+    *target = value != NULL ? strdup(value) : NULL;
+}
+
+static bool same_string(char const* a, char const* b) {
+    return a == b || (a != NULL && b != NULL && strcmp(a, b) == 0);
+}
+
+static pgui_elem_t* item_new(pgui_type_t** type, char const* name, bool tile, char const* label, pax_buf_t* icon) {
+    if (*type == NULL) {
+        *type = pgui_type_create(name, PGUI_TYPE_ID_CUSTOM, sizeof(item_data_t));
+        pgui_type_set_attr(*type, PGUI_ATTR_SELECTABLE);
+        pgui_type_set_clip(*type, no_clip);
+        pgui_type_set_draw(*type, item_draw);
+        pgui_type_set_del(*type, item_delete);
+    }
+    pgui_elem_t* elem = pgui_new_custom(*type);
+    if (elem == NULL) {
+        return NULL;
+    }
+    init_elem(elem);
+    item_data_t* data = pgui_get_custom_data(elem);
+    replace_string(&data->label, label != NULL ? label : "");
+    data->icon = icon;
+    data->tile = tile;
+    return elem;
+}
+
+pgui_elem_t* gui_list_item_new(char const* label, pax_buf_t* icon) {
+    return item_new(&type_list_item, "gui_list_item", false, label, icon);
+}
+
+pgui_elem_t* gui_tile_new(char const* label, pax_buf_t* icon) {
+    return item_new(&type_tile, "gui_tile", true, label, icon);
+}
+
+void gui_item_set_label(pgui_elem_t* item, char const* label) {
+    item_data_t* data = pgui_get_custom_data(item);
+    replace_string(&data->label, label != NULL ? label : "");
+    mark_changed(item);
+}
+
+void gui_item_set_icon(pgui_elem_t* item, pax_buf_t* icon) {
+    item_data_t* data = pgui_get_custom_data(item);
+    data->icon        = icon;
+    mark_changed(item);
+}
+
+void gui_item_set_value(pgui_elem_t* item, char const* value) {
+    item_data_t* data = pgui_get_custom_data(item);
+    if (same_string(data->value, value)) {
+        return;  // Unchanged: no redraw (screens refresh live values this way)
+    }
+    replace_string(&data->value, value);
+    mark_changed(item);
+}
+
+void gui_item_set_right_text(pgui_elem_t* item, char const* text) {
+    item_data_t* data = pgui_get_custom_data(item);
+    if (same_string(data->right_text, text)) {
+        return;  // Unchanged: no redraw (screens refresh live values this way)
+    }
+    replace_string(&data->right_text, text);
+    mark_changed(item);
+}
+
+char const* gui_item_get_label(pgui_elem_t* item) {
+    item_data_t* data = pgui_get_custom_data(item);
+    return data->label;
+}
+
+char const* gui_item_get_value(pgui_elem_t* item) {
+    item_data_t* data = pgui_get_custom_data(item);
+    return data->value;
+}
+
+// ---- From a menu_t ---------------------------------------------------------------------------------------------------
+
+pgui_elem_t* gui_menu_build(menu_t* menu, bool grid) {
+    pgui_elem_t* container = grid ? gui_grid_new() : gui_list_new();
+    if (container == NULL) {
+        return NULL;
+    }
+    for (size_t index = 0; index < menu_get_length(menu); index++) {
+        menu_item_t* source = menu_find_item(menu, index);
+        if (source == NULL) break;
+        pgui_elem_t* item = grid ? gui_tile_new(source->label, source->icon) : gui_list_item_new(source->label, source->icon);
+        if (item == NULL) break;
+        item_data_t* data = pgui_get_custom_data(item);
+        replace_string(&data->value, source->value);
+        replace_string(&data->right_text, source->right_aligned_text);
+        pgui_set_userdata(item, source->callback_arguments);
+        pgui_child_append(container, item);
+    }
+    if (menu_get_length(menu) > 0) {
+        container_data_t* data = pgui_get_custom_data(container);
+        data->first_visible    = menu->navigation_position;  // Keep the scroll offset, as menu_render() would
+        gui_container_select(container, menu_get_position(menu));
+    }
+    return container;
+}
+
+// ---- Text ------------------------------------------------------------------------------------------------------------
+
+typedef struct {
+    pax_font_t const* font;
+    float             size;
+    float             line_height;  // Distance to the next line
+    pax_col_t         color;        // 0: the theme's foreground color
+} text_style_t;
+
+typedef struct {
+    char*        text;
+    text_style_t style;
+} text_line_t;
+
+typedef struct {
+    text_style_t initial;  // From gui_text_new(); gui_text_clear() goes back to it
+    text_style_t current;  // For the lines added next
+    text_line_t* lines;
+    size_t       count;
+    size_t       capacity;
+} text_data_t;
+
+static void text_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme, uint32_t flags) {
+    (void)theme;
+    (void)flags;
+    if (current_theme == NULL) {
+        return;
+    }
+    text_data_t* data = pgui_get_custom_data(elem);
+    float        y    = 0;
+    for (size_t index = 0; index < data->count; index++) {
+        text_line_t const* line = &data->lines[index];
+        if (line->text[0] != '\0') {
+            pax_col_t color = line->style.color != 0 ? line->style.color : current_theme->palette.color_foreground;
+            pax_draw_text(gfx, color, line->style.font, line->style.size, pos.x, pos.y + y, line->text);
+        }
+        y += line->style.line_height;
+    }
+}
+
+static void text_delete(pgui_elem_t* elem) {
+    gui_text_clear(elem);
+    text_data_t* data = pgui_get_custom_data(elem);
+    free(data->lines);
+    data->lines    = NULL;
+    data->capacity = 0;
+}
+
+pgui_elem_t* gui_text_new(pax_font_t const* font, float size, float line_height) {
+    if (type_text == NULL) {
+        type_text = pgui_type_create("gui_text", PGUI_TYPE_ID_CUSTOM, sizeof(text_data_t));
+        pgui_type_set_clip(type_text, no_clip);
+        pgui_type_set_draw(type_text, text_draw);
+        pgui_type_set_del(type_text, text_delete);
+    }
+    pgui_elem_t* elem = pgui_new_custom(type_text);
+    if (elem == NULL) {
+        return NULL;
+    }
+    init_elem(elem);
+    text_data_t* data = pgui_get_custom_data(elem);
+    data->initial     = (text_style_t){.font = font, .size = size, .line_height = line_height, .color = 0};
+    data->current     = data->initial;
+    return elem;
+}
+
+void gui_text_clear(pgui_elem_t* text) {
+    text_data_t* data = pgui_get_custom_data(text);
+    for (size_t index = 0; index < data->count; index++) {
+        free(data->lines[index].text);
+    }
+    data->count   = 0;
+    data->current = data->initial;
+    pgui_enable_flags(text, PGUI_FLAG_DIRTY);
+}
+
+void gui_text_set_style(pgui_elem_t* text, pax_font_t const* font, float size, float line_height) {
+    text_data_t* data         = pgui_get_custom_data(text);
+    data->current.font        = font;
+    data->current.size        = size;
+    data->current.line_height = line_height;
+}
+
+void gui_text_set_color(pgui_elem_t* text, pax_col_t color) {
+    text_data_t* data   = pgui_get_custom_data(text);
+    data->current.color = color;
+}
+
+void gui_text_add_line(pgui_elem_t* text, char const* format, ...) {
+    text_data_t* data = pgui_get_custom_data(text);
+    if (data->count == data->capacity) {
+        size_t       capacity = data->capacity ? data->capacity * 2 : 16;
+        text_line_t* lines    = realloc(data->lines, capacity * sizeof(text_line_t));
+        if (lines == NULL) {
+            return;
+        }
+        data->lines    = lines;
+        data->capacity = capacity;
+    }
+    va_list args;
+    va_start(args, format);
+    int length = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+    char* line = malloc(length > 0 ? (size_t)length + 1 : 1);
+    if (line == NULL) {
+        return;
+    }
+    va_start(args, format);
+    vsnprintf(line, (size_t)length + 1, format, args);
+    va_end(args);
+    data->lines[data->count++] = (text_line_t){.text = line, .style = data->current};
+    pgui_enable_flags(text, PGUI_FLAG_DIRTY);
+}
+
+void gui_text_add_blank(pgui_elem_t* text) {
+    gui_text_add_line(text, "%s", "");
+}
+
+size_t gui_text_line_count(pgui_elem_t* text) {
+    text_data_t* data = pgui_get_custom_data(text);
+    return data->count;
+}
