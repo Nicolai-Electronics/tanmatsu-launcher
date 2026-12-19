@@ -26,6 +26,10 @@ static pgui_type_t* type_grid      = NULL;
 static pgui_type_t* type_list_item = NULL;
 static pgui_type_t* type_tile      = NULL;
 static pgui_type_t* type_text      = NULL;
+static pgui_type_t* type_field     = NULL;
+
+static bool                     text_inline = true;  // Text fields: edit in place (else the editor hook)
+static gui_text_field_editor_t  text_editor = NULL;
 
 typedef struct {
     bool      grid;
@@ -44,6 +48,10 @@ typedef struct {
     char*        right_text;
     bool         tile;
     bool         changed;    // Contents changed: the container redraws it
+    pgui_elem_t* textbox;    // Text fields: the value, edited by pgui (not a child: the field draws it)
+    char*        title;      // Text fields: title for the editor hook
+    int          scroll;     // Text fields: horizontal scroll of the value while editing
+    gui_text_field_commit_t on_commit;
     pgui_elem_t* container;  // Set when added to a list or grid
 } item_data_t;
 
@@ -260,7 +268,9 @@ void gui_container_select(pgui_elem_t* container, size_t index) {
     ptrdiff_t         previous = pgui_get_selection(container);
     data->previous             = previous < 0 ? 0 : (size_t)previous;
     if (previous >= 0 && (size_t)previous != index) {
-        pgui_disable_flags(pgui_child_get(container, previous), PGUI_FLAG_HIGHLIGHT);
+        pgui_elem_t* previous_item = pgui_child_get(container, previous);
+        pgui_disable_flags(previous_item, PGUI_FLAG_HIGHLIGHT);
+        gui_text_field_finish(previous_item);  // Leaving a text field saves it
     }
     pgui_set_selection(container, (ptrdiff_t)index);
     pgui_enable_flags(pgui_child_get(container, (ptrdiff_t)index), PGUI_FLAG_HIGHLIGHT);
@@ -370,10 +380,17 @@ pgui_elem_t* gui_grid_new(void) {
 // ---- Items -----------------------------------------------------------------------------------------------------------
 
 static menu_item_t item_as_menu_item(item_data_t const* data) {
+    char const* value = data->value;
+    if (data->textbox != NULL) {
+        value = pgui_get_text(data->textbox);
+        if (value == NULL) {
+            value = "";
+        }
+    }
     return (menu_item_t){
         .label              = data->label,
         .icon               = data->icon,
-        .value              = data->value,
+        .value              = (char*)value,
         .right_aligned_text = data->right_text,
     };
 }
@@ -387,8 +404,15 @@ static void item_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_the
     (void)flags;
 }
 
+static bool field_editing_inline(pgui_elem_t* elem, bool selected);
+static void field_render_editing(pax_buf_t* gfx, pgui_elem_t* elem);
+
 static void item_render(pax_buf_t* gfx, pgui_elem_t* elem, bool selected) {
     item_data_t* data = pgui_get_custom_data(elem);
+    if (data->textbox != NULL && field_editing_inline(elem, selected)) {
+        field_render_editing(gfx, elem);
+        return;
+    }
     menu_item_t  item = item_as_menu_item(data);
     pax_vec2i    pos  = pgui_get_pos(elem);
     pax_vec2i    size = pgui_get_size(elem);
@@ -405,6 +429,10 @@ static void item_delete(pgui_elem_t* elem) {
     free(data->label);
     free(data->value);
     free(data->right_text);
+    free(data->title);
+    if (data->textbox != NULL) {
+        pgui_delete(data->textbox);
+    }
 }
 
 static void mark_changed(pgui_elem_t* item) {
@@ -450,6 +478,240 @@ pgui_elem_t* gui_list_item_new(char const* label, pax_buf_t* icon) {
 
 pgui_elem_t* gui_tile_new(char const* label, pax_buf_t* icon) {
     return item_new(&type_tile, "gui_tile", true, label, icon);
+}
+
+// ---- Text fields -----------------------------------------------------------------------------------------------------
+
+void gui_text_field_set_inline(bool enable) {
+    text_inline = enable;
+}
+
+bool gui_text_field_get_inline(void) {
+    return text_inline;
+}
+
+void gui_text_field_set_editor(gui_text_field_editor_t editor) {
+    text_editor = editor;
+}
+
+static bool is_field(pgui_elem_t* elem) {
+    return elem != NULL && type_field != NULL && pgui_get_custom_data(elem) != NULL &&
+           ((item_data_t*)pgui_get_custom_data(elem))->textbox != NULL;
+}
+
+static bool field_editing_inline(pgui_elem_t* elem, bool selected) {
+    (void)elem;
+    return selected && text_inline;
+}
+
+// The textbox committed (Return, leaving the field, or gui_text_field_finish()): hand the text to the screen
+static void field_textbox_commit(pgui_elem_t* textbox) {
+    pgui_elem_t* field = pgui_get_userdata(textbox);
+    item_data_t* data  = pgui_get_custom_data(field);
+    if (data->on_commit != NULL) {
+        char const* text = pgui_get_text(textbox);
+        data->on_commit(field, text != NULL ? text : "");
+    }
+}
+
+// The value column while editing in place: as menu_render_item() draws a selected value row, plus a cursor. Text
+// wider than the column scrolls so the cursor stays visible.
+static void field_render_editing(pax_buf_t* gfx, pgui_elem_t* elem) {
+    item_data_t*       data  = pgui_get_custom_data(elem);
+    gui_theme_t const* theme = current_theme;
+    pax_vec2i          pos   = pgui_get_pos(elem);
+    pax_vec2i          size  = pgui_get_size(elem);
+    char const*        text  = pgui_get_text(data->textbox);
+    if (text == NULL) {
+        text = "";
+    }
+    bool   active = pgui_get_flags(data->textbox) & PGUI_FLAG_ACTIVE;
+    size_t cursor = active ? pgui_textbox_get_cursor(data->textbox) : strlen(text);
+
+    int   horizontal_padding = 7;  // As menu_render_item()
+    float text_offset        = ((theme->menu.list_entry_height - theme->menu.text_height) / 2) + 1;
+    int   xv                 = pos.x + 1 + (int)floorf(size.x / 2);
+    int   column_width       = (int)floorf(size.x / 2);
+    int   inner_width        = column_width - 2 * horizontal_padding;
+    float text_width = pax_text_size(theme->menu.text_font, theme->menu.text_height, text).x;
+    float cursor_x   = pax_text_size_adv(theme->menu.text_font, theme->menu.text_height, text, cursor, PAX_ALIGN_BEGIN,
+                                         PAX_ALIGN_BEGIN, -1)
+                         .x0;
+
+    if (text_width + 1 <= inner_width) {
+        data->scroll = 0;
+    } else if (cursor_x - data->scroll > inner_width - 1) {
+        data->scroll = (int)ceilf(cursor_x) - inner_width + 1;
+    } else if (cursor_x < data->scroll) {
+        data->scroll = (int)floorf(cursor_x);
+    }
+
+    // The row without its value, then the value clipped to the column
+    menu_item_t item = item_as_menu_item(data);
+    item.value       = "";
+    menu_render_item(gfx, &item, (gui_theme_t*)theme, (pax_vec2_t){pos.x, pos.y, pos.x + size.x, pos.y + size.y},
+                     pos.y, true);
+    pax_recti old_clip = pax_get_clip(gfx);
+    pax_clip(gfx, xv + 2, pos.y + 2, column_width - 4, theme->menu.list_entry_height - 4);
+    pax_col_t color = theme->menu.palette.color_active_foreground;
+    float     x     = xv + horizontal_padding - data->scroll;
+    pax_draw_text(gfx, color, theme->menu.text_font, theme->menu.text_height, x, pos.y + text_offset, text);
+    pax_simple_rect(gfx, color, floorf(x + cursor_x), pos.y + text_offset, 1, theme->menu.text_height);
+    pax_set_clip(gfx, old_clip);
+}
+
+static pgui_resp_t field_event(pax_vec2i gfx_size, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme,
+                               uint32_t flags, pgui_event_t event) {
+    (void)pos;
+    item_data_t* data = pgui_get_custom_data(elem);
+    if (flags & PGUI_FLAG_INACTIVE) {
+        return PGUI_RESP_IGNORED;
+    }
+    if (!text_inline) {
+        // Accept opens the editor (the on-screen keyboard); the result is committed
+        if (event.input != PGUI_INPUT_ACCEPT) {
+            return PGUI_RESP_IGNORED;
+        }
+        if (event.type == PGUI_EVENT_TYPE_PRESS && text_editor != NULL) {
+            size_t length = pgui_textbox_get_max_len(data->textbox);
+            if (length == 0) {
+                length = 256;
+            }
+            char*  buffer = calloc(1, length + 1);
+            if (buffer != NULL) {
+                char const* text = pgui_get_text(data->textbox);
+                strncpy(buffer, text != NULL ? text : "", length);
+                if (text_editor(data->title != NULL ? data->title : data->label, buffer, length + 1)) {
+                    pgui_set_text(data->textbox, buffer);
+                    field_textbox_commit(data->textbox);
+                    mark_changed(elem);
+                }
+                free(buffer);
+            }
+        }
+        return PGUI_RESP_CAPTURED;
+    }
+    pgui_resp_t resp = pgui_event(gfx_size, data->textbox, theme, event);
+    if (resp != PGUI_RESP_IGNORED) {
+        mark_changed(elem);
+    }
+    return resp;
+}
+
+pgui_elem_t* gui_text_field_new(char const* label, char const* title, char const* text, size_t max_len,
+                                gui_text_field_commit_t on_commit) {
+    pgui_elem_t* elem = item_new(&type_field, "gui_text_field", false, label, NULL);
+    if (elem == NULL) {
+        return NULL;
+    }
+    pgui_type_set_event(type_field, field_event);
+    pgui_elem_t* textbox = pgui_new_textbox(field_textbox_commit);
+    if (textbox == NULL) {
+        pgui_delete(elem);
+        return NULL;
+    }
+    pgui_enable_flags(textbox, PGUI_FLAG_EDIT_ON_SELECT);
+    pgui_set_userdata(textbox, elem);
+    pgui_set_text(textbox, text != NULL ? text : "");
+    pgui_textbox_set_max_len(textbox, max_len);
+    item_data_t* data = pgui_get_custom_data(elem);
+    data->textbox     = textbox;
+    data->on_commit   = on_commit;
+    replace_string(&data->title, title);
+    return elem;
+}
+
+void gui_text_field_set_text(pgui_elem_t* field, char const* text) {
+    if (!is_field(field)) {
+        return;
+    }
+    item_data_t* data   = pgui_get_custom_data(field);
+    char const*  current = pgui_get_text(data->textbox);
+    if (same_string(current, text)) {
+        return;
+    }
+    bool editing = pgui_get_flags(data->textbox) & PGUI_FLAG_ACTIVE;
+    pgui_set_text(data->textbox, text != NULL ? text : "");
+    if (editing) {
+        pgui_textbox_begin(data->textbox);  // The new text is what Esc goes back to
+    }
+    mark_changed(field);
+}
+
+char const* gui_text_field_get_text(pgui_elem_t* field) {
+    if (!is_field(field)) {
+        return NULL;
+    }
+    item_data_t* data = pgui_get_custom_data(field);
+    char const*  text = pgui_get_text(data->textbox);
+    return text != NULL ? text : "";
+}
+
+void gui_text_field_set_filter(pgui_elem_t* field, bool (*filter)(char c)) {
+    if (is_field(field)) {
+        item_data_t* data = pgui_get_custom_data(field);
+        pgui_textbox_set_filter(data->textbox, filter);
+    }
+}
+
+bool gui_text_field_finish(pgui_elem_t* field) {
+    if (!is_field(field)) {
+        return false;
+    }
+    item_data_t* data      = pgui_get_custom_data(field);
+    bool         committed = false;
+    if (pgui_get_flags(data->textbox) & PGUI_FLAG_ACTIVE) {
+        if (pgui_textbox_is_modified(data->textbox)) {
+            committed = pgui_commit(data->textbox);
+        }
+        pgui_textbox_end(data->textbox);
+        mark_changed(field);
+    }
+    return committed;
+}
+
+void gui_text_field_discard(pgui_elem_t* field) {
+    if (!is_field(field)) {
+        return;
+    }
+    item_data_t* data = pgui_get_custom_data(field);
+    if (pgui_get_flags(data->textbox) & PGUI_FLAG_ACTIVE) {
+        pgui_textbox_revert(data->textbox);
+        pgui_textbox_end(data->textbox);
+        mark_changed(field);
+    }
+}
+
+// The selected element, following each container's selection down from root
+static pgui_elem_t* selected_leaf(pgui_elem_t* root) {
+    pgui_elem_t* elem = root;
+    while (elem != NULL) {
+        pgui_elem_t* child = pgui_child_get(elem, pgui_get_selection(elem));
+        if (child == NULL) {
+            break;
+        }
+        elem = child;
+    }
+    return elem;
+}
+
+bool gui_text_field_commit_selected(pgui_elem_t* root) {
+    pgui_elem_t* leaf = selected_leaf(root);
+    if (!is_field(leaf)) {
+        return false;
+    }
+    item_data_t* data = pgui_get_custom_data(leaf);
+    if (!(pgui_get_flags(data->textbox) & PGUI_FLAG_ACTIVE) || !pgui_textbox_is_modified(data->textbox)) {
+        return false;
+    }
+    bool committed = pgui_commit(data->textbox);
+    mark_changed(leaf);
+    return committed;
+}
+
+pgui_elem_t* gui_text_field_selected(pgui_elem_t* root) {
+    pgui_elem_t* leaf = selected_leaf(root);
+    return is_field(leaf) ? leaf : NULL;
 }
 
 void gui_item_set_label(pgui_elem_t* item, char const* label) {

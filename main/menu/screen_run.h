@@ -41,6 +41,11 @@ struct gui_screen {
     // Pixels at the bottom of the content area that the screen draws itself (in on_draw); root is laid out above them.
     int reserve_bottom;
 
+    // What happens to the text field being edited when the screen is left: false (default) saves its changes (screens
+    // that save every change right away), true drops them (forms with an explicit save action; they call
+    // gui_screen_commit_text() from that action first).
+    bool discard_text_on_exit;
+
     // Optional: sees every input event first, for screen-level keys (F-keys, Menu, ...).
     gui_screen_input_t (*on_input)(gui_screen_t* screen, bsp_input_event_t const* event);
     // Optional: called every MENU_INPUT_REFRESH_TIMEOUT without input, before the status bar is refreshed. Can update
@@ -66,6 +71,9 @@ int gui_screen_run(gui_screen_t* screen);
 
 // Leave the screen after the current event.
 void gui_screen_exit(gui_screen_t* screen, int result);
+
+// The pre-accept hook for forms: commits the text field being edited (if it has changes), editing continues.
+void gui_screen_commit_text(gui_screen_t* screen);
 
 // Redraw the whole screen after the current event (e.g. after a callback showed another screen or a dialog).
 void gui_screen_request_redraw(gui_screen_t* screen);

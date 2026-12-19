@@ -10,6 +10,7 @@
 #include "menu_helpers.h"
 #include "message_dialog.h"
 #include "pax_gfx.h"
+#include "textedit.h"
 
 void gui_screen_exit(gui_screen_t* screen, int result) {
     screen->exit   = true;
@@ -20,11 +21,23 @@ void gui_screen_request_redraw(gui_screen_t* screen) {
     screen->full_redraw = true;
 }
 
+void gui_screen_commit_text(gui_screen_t* screen) {
+    gui_text_field_commit_selected(screen->root);
+}
+
+// Text fields without in-place editing: the on-screen keyboard
+static bool edit_text(char const* title, char* text, size_t size) {
+    bool accepted = false;
+    menu_textedit(display_get_buffer(), get_theme(), title, text, size, true, &accepted);
+    return accepted;
+}
+
 // Theme and layout: done before every full redraw, because a callback may have changed the theme
 static void prepare_layout(gui_screen_t* screen, pax_buf_t* buffer) {
     gui_theme_t* theme = get_theme();
     gui_pgui_theme_from(theme, &screen->theme);
     gui_elements_set_theme(theme);
+    gui_text_field_set_inline(device_text_entry_inline());
     pax_vec2_t area = menu_calc_position(buffer, theme);
     pgui_set_pos2(screen->root, (int)area.x0, (int)area.y0);
     pgui_set_size2(screen->root, (int)(area.x1 - area.x0), (int)(area.y1 - area.y0) - screen->reserve_bottom);
@@ -96,6 +109,7 @@ int gui_screen_run(gui_screen_t* screen) {
     QueueHandle_t input_event_queue = NULL;
     ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
 
+    gui_text_field_set_editor(edit_text);
     screen->exit        = false;
     screen->result      = GUI_SCREEN_RESULT_BACK;
     screen->full_redraw = true;
@@ -137,6 +151,12 @@ int gui_screen_run(gui_screen_t* screen) {
             refresh_icons = true;
         }
         if (screen->exit) {
+            pgui_elem_t* field = gui_text_field_selected(screen->root);
+            if (screen->discard_text_on_exit) {
+                gui_text_field_discard(field);
+            } else {
+                gui_text_field_finish(field);
+            }
             return screen->result;
         }
     }

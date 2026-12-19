@@ -24,17 +24,12 @@ typedef enum {
     SETTING_BIRTHDAY_MONTH,
 } menu_setting_t;
 
-static void edit_nickname(void) {
-    pax_buf_t*   buffer    = display_get_buffer();
-    gui_theme_t* theme     = get_theme();
-    char         temp[129] = {0};
-    bool         accepted  = false;
-    memset(temp, 0, sizeof(temp));
-    nvs_settings_get_owner_nickname(temp, sizeof(temp), "John Doe");
-    menu_textedit(buffer, theme, "Nickname", temp, sizeof(temp), true, &accepted);
-    if (accepted) {
-        nvs_settings_set_owner_nickname(temp);
-    }
+#define NICKNAME_SIZE 129
+
+// The nickname field committed (Return, leaving the row or the screen, or the on-screen keyboard)
+static void save_nickname(pgui_elem_t* field, char const* text) {
+    (void)field;
+    nvs_settings_set_owner_nickname(text);
 }
 
 const char* month_to_string(int month) {
@@ -109,18 +104,15 @@ static void edit_birthday_month(bool increase) {
     }
 }
 
-// The stored values; read again every refresh and after every change
+// The stored birthday; read again every refresh and after every change. The nickname field keeps its own text.
 static void update_values(pgui_elem_t* list) {
-    char nickname[64] = {0};
-    nvs_settings_get_owner_nickname(nickname, sizeof(nickname), "John Doe");
     uint8_t birthday_day = 1;
     nvs_settings_get_owner_birthday_day(&birthday_day, 1);
     uint8_t birthday_month = 1;
     nvs_settings_get_owner_birthday_month(&birthday_month, 1);
 
-    size_t position_index = 0;
+    size_t position_index = 1;
     char   value_buffer[16];
-    gui_item_set_value(pgui_child_get(list, position_index++), nickname);
     snprintf(value_buffer, sizeof(value_buffer), "%u", birthday_day);
     gui_item_set_value(pgui_child_get(list, position_index++), value_buffer);
     gui_item_set_value(pgui_child_get(list, position_index++), month_to_string(birthday_month));
@@ -135,23 +127,26 @@ static menu_setting_t selected_setting(pgui_elem_t* list) {
 static gui_element_icontext_t footer_edit_text[]   = {{NULL, "↑ / ↓ | ⏎ Edit"}};
 static gui_element_icontext_t footer_edit_values[] = {{NULL, "↑ / ↓ | ← / → Edit"}};
 #endif
+static gui_element_icontext_t footer_edit_inline[] = {{NULL, "Type to edit | ⏎ Save | Esc Undo"}};
 
-// The keyboard footer hint depends on the selected row
+// The footer hint depends on the selected row, and for the nickname on how it's edited
 static void choose_footer(gui_screen_t* screen, bool full) {
     (void)full;
+    bool nickname = selected_setting(screen->root) == SETTING_NICKNAME;
+    if (nickname && gui_text_field_get_inline()) {
+        screen->footer_right = footer_edit_inline;
+        return;
+    }
 #if !defined(GAMEPAD_UI)
-    screen->footer_right = selected_setting(screen->root) == SETTING_NICKNAME ? footer_edit_text : footer_edit_values;
+    screen->footer_right = nickname ? footer_edit_text : footer_edit_values;
 #else
-    (void)screen;
+    screen->footer_right = screen->user_ctx;  // A Edit
 #endif
 }
 
-// Return / A: the nickname opens the text editor; on gamepads A also steps the day and month up
+// Return / A on the birthday rows (the nickname field handles its own): on gamepads A steps the day and month up
 static void on_accept(pgui_elem_t* list) {
     switch (selected_setting(list)) {
-        case SETTING_NICKNAME:
-            edit_nickname();
-            break;
         case SETTING_BIRTHDAY_DAY:
 #if defined(GAMEPAD_UI)
             edit_birthday_day(true);
@@ -182,6 +177,8 @@ static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const
         case BSP_INPUT_NAVIGATION_KEY_RIGHT: {
             bool increase = event->args_navigation.key == BSP_INPUT_NAVIGATION_KEY_RIGHT;
             switch (selected_setting(screen->root)) {
+                case SETTING_NICKNAME:
+                    return GUI_SCREEN_INPUT_PASS;  // The field moves its cursor
                 case SETTING_BIRTHDAY_DAY:
                     edit_birthday_day(increase);
                     break;
@@ -204,16 +201,28 @@ static void on_refresh(gui_screen_t* screen) {
 }
 
 void menu_settings_owner(void) {
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    menu_insert_item_value(&menu, "Nickname", "", NULL, (void*)SETTING_NICKNAME, -1);
-    menu_insert_item_value(&menu, "Birthday day", "", NULL, (void*)SETTING_BIRTHDAY_DAY, -1);
-    menu_insert_item_value(&menu, "Birthday month", "", NULL, (void*)SETTING_BIRTHDAY_MONTH, -1);
-    pgui_elem_t* list = gui_menu_build(&menu, false);
-    menu_free(&menu);
-    if (list == NULL) {
+    char nickname[NICKNAME_SIZE] = {0};
+    nvs_settings_get_owner_nickname(nickname, sizeof(nickname), "John Doe");
+
+    pgui_elem_t* list     = gui_list_new();
+    pgui_elem_t* field    = gui_text_field_new("Nickname", "Nickname", nickname, NICKNAME_SIZE - 1, save_nickname);
+    pgui_elem_t* day      = gui_list_item_new("Birthday day", NULL);
+    pgui_elem_t* month    = gui_list_item_new("Birthday month", NULL);
+    if (list == NULL || field == NULL || day == NULL || month == NULL) {
+        pgui_delete(field);
+        pgui_delete(day);
+        pgui_delete(month);
+        pgui_delete(list);
         return;
     }
+    pgui_set_userdata(field, (void*)SETTING_NICKNAME);
+    pgui_set_userdata(day, (void*)SETTING_BIRTHDAY_DAY);
+    pgui_set_userdata(month, (void*)SETTING_BIRTHDAY_MONTH);
+    gui_item_set_value(day, "");
+    gui_item_set_value(month, "");
+    pgui_child_append(list, field);
+    pgui_child_append(list, day);
+    pgui_child_append(list, month);
     pgui_set_callback(list, on_accept);
     update_values(list);
 
@@ -235,6 +244,9 @@ void menu_settings_owner(void) {
         .on_input           = on_input,
         .on_refresh         = on_refresh,
         .on_before_draw     = choose_footer,
+#if defined(GAMEPAD_UI)
+        .user_ctx           = footer_right,
+#endif
     };
     gui_screen_run(&screen);
     pgui_delete_recursive(list);

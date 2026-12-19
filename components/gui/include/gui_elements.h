@@ -28,6 +28,30 @@
 void               gui_elements_set_theme(gui_theme_t const* theme);
 gui_theme_t const* gui_elements_get_theme(void);
 
+// gui_text_field: a list row with a label and an editable text value (drawn like a value row). With in-place editing
+// (gui_text_field_set_inline(true), the default: a physical or USB keyboard) the field is edited whenever it's selected:
+// typing, Left/Right, Backspace; Return or moving to another row commits (on_commit gets the text), Esc undoes the
+// changes since the last commit. Without it, Accept opens the editor hook (the on-screen keyboard) and commits its
+// result. max_len is in bytes, without the terminator.
+typedef void (*gui_text_field_commit_t)(pgui_elem_t* field, char const* text);
+// Shows an editor for text (a buffer of size bytes, terminator included); returns true if the user accepted.
+typedef bool (*gui_text_field_editor_t)(char const* title, char* text, size_t size);
+pgui_elem_t* gui_text_field_new(char const* label, char const* title, char const* text, size_t max_len,
+                                gui_text_field_commit_t on_commit);
+void         gui_text_field_set_text(pgui_elem_t* field, char const* text);
+char const*  gui_text_field_get_text(pgui_elem_t* field);  // NULL if not a text field
+void         gui_text_field_set_filter(pgui_elem_t* field, bool (*filter)(char c));  // Characters that can be typed
+// Stop editing: commits the changes if there are any (returns whether it did)
+bool         gui_text_field_finish(pgui_elem_t* field);
+// Stop editing and drop the changes since the last commit
+void         gui_text_field_discard(pgui_elem_t* field);
+// The pre-accept hook for forms: commits the selected text field under root if it has changes, editing continues
+bool         gui_text_field_commit_selected(pgui_elem_t* root);
+pgui_elem_t* gui_text_field_selected(pgui_elem_t* root);  // The selected text field under root, or NULL
+void         gui_text_field_set_inline(bool enable);
+bool         gui_text_field_get_inline(void);
+void         gui_text_field_set_editor(gui_text_field_editor_t editor);
+
 pgui_elem_t* gui_list_new(void);
 pgui_elem_t* gui_grid_new(void);
 
