@@ -420,6 +420,10 @@ static void replace_string(char** target, char const* value) {
     *target = value != NULL ? strdup(value) : NULL;
 }
 
+static bool same_string(char const* a, char const* b) {
+    return a == b || (a != NULL && b != NULL && strcmp(a, b) == 0);
+}
+
 static pgui_elem_t* item_new(pgui_type_t** type, char const* name, bool tile, char const* label, pax_buf_t* icon) {
     if (*type == NULL) {
         *type = pgui_type_create(name, PGUI_TYPE_ID_CUSTOM, sizeof(item_data_t));
@@ -462,12 +466,18 @@ void gui_item_set_icon(pgui_elem_t* item, pax_buf_t* icon) {
 
 void gui_item_set_value(pgui_elem_t* item, char const* value) {
     item_data_t* data = pgui_get_custom_data(item);
+    if (same_string(data->value, value)) {
+        return;  // Unchanged: no redraw (screens refresh live values this way)
+    }
     replace_string(&data->value, value);
     mark_changed(item);
 }
 
 void gui_item_set_right_text(pgui_elem_t* item, char const* text) {
     item_data_t* data = pgui_get_custom_data(item);
+    if (same_string(data->right_text, text)) {
+        return;  // Unchanged: no redraw (screens refresh live values this way)
+    }
     replace_string(&data->right_text, text);
     mark_changed(item);
 }
@@ -513,10 +523,21 @@ pgui_elem_t* gui_menu_build(menu_t* menu, bool grid) {
 typedef struct {
     pax_font_t const* font;
     float             size;
-    float             line_height;
-    char**            lines;
-    size_t            count;
-    size_t            capacity;
+    float             line_height;  // Distance to the next line
+    pax_col_t         color;        // 0: the theme's foreground color
+} text_style_t;
+
+typedef struct {
+    char*        text;
+    text_style_t style;
+} text_line_t;
+
+typedef struct {
+    text_style_t initial;  // From gui_text_new(); gui_text_clear() goes back to it
+    text_style_t current;  // For the lines added next
+    text_line_t* lines;
+    size_t       count;
+    size_t       capacity;
 } text_data_t;
 
 static void text_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme, uint32_t flags) {
@@ -526,11 +547,14 @@ static void text_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_the
         return;
     }
     text_data_t* data = pgui_get_custom_data(elem);
+    float        y    = 0;
     for (size_t index = 0; index < data->count; index++) {
-        if (data->lines[index][0] != '\0') {
-            pax_draw_text(gfx, current_theme->palette.color_foreground, data->font, data->size, pos.x,
-                          pos.y + data->line_height * index, data->lines[index]);
+        text_line_t const* line = &data->lines[index];
+        if (line->text[0] != '\0') {
+            pax_col_t color = line->style.color != 0 ? line->style.color : current_theme->palette.color_foreground;
+            pax_draw_text(gfx, color, line->style.font, line->style.size, pos.x, pos.y + y, line->text);
         }
+        y += line->style.line_height;
     }
 }
 
@@ -555,26 +579,38 @@ pgui_elem_t* gui_text_new(pax_font_t const* font, float size, float line_height)
     }
     init_elem(elem);
     text_data_t* data = pgui_get_custom_data(elem);
-    data->font        = font;
-    data->size        = size;
-    data->line_height = line_height;
+    data->initial     = (text_style_t){.font = font, .size = size, .line_height = line_height, .color = 0};
+    data->current     = data->initial;
     return elem;
 }
 
 void gui_text_clear(pgui_elem_t* text) {
     text_data_t* data = pgui_get_custom_data(text);
     for (size_t index = 0; index < data->count; index++) {
-        free(data->lines[index]);
+        free(data->lines[index].text);
     }
-    data->count = 0;
+    data->count   = 0;
+    data->current = data->initial;
     pgui_enable_flags(text, PGUI_FLAG_DIRTY);
+}
+
+void gui_text_set_style(pgui_elem_t* text, pax_font_t const* font, float size, float line_height) {
+    text_data_t* data         = pgui_get_custom_data(text);
+    data->current.font        = font;
+    data->current.size        = size;
+    data->current.line_height = line_height;
+}
+
+void gui_text_set_color(pgui_elem_t* text, pax_col_t color) {
+    text_data_t* data   = pgui_get_custom_data(text);
+    data->current.color = color;
 }
 
 void gui_text_add_line(pgui_elem_t* text, char const* format, ...) {
     text_data_t* data = pgui_get_custom_data(text);
     if (data->count == data->capacity) {
-        size_t capacity = data->capacity ? data->capacity * 2 : 16;
-        char** lines    = realloc(data->lines, capacity * sizeof(char*));
+        size_t       capacity = data->capacity ? data->capacity * 2 : 16;
+        text_line_t* lines    = realloc(data->lines, capacity * sizeof(text_line_t));
         if (lines == NULL) {
             return;
         }
@@ -592,7 +628,7 @@ void gui_text_add_line(pgui_elem_t* text, char const* format, ...) {
     va_start(args, format);
     vsnprintf(line, (size_t)length + 1, format, args);
     va_end(args);
-    data->lines[data->count++] = line;
+    data->lines[data->count++] = (text_line_t){.text = line, .style = data->current};
     pgui_enable_flags(text, PGUI_FLAG_DIRTY);
 }
 

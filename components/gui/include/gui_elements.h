@@ -34,7 +34,8 @@ pgui_elem_t* gui_grid_new(void);
 pgui_elem_t* gui_list_item_new(char const* label, pax_buf_t* icon);
 pgui_elem_t* gui_tile_new(char const* label, pax_buf_t* icon);
 
-// Item contents (list items and tiles). NULL removes the value or right-aligned text. Marks the item for redrawing.
+// Item contents (list items and tiles). NULL removes the value or right-aligned text. Marks the item for redrawing
+// (values and right-aligned text only when they changed).
 void        gui_item_set_label(pgui_elem_t* item, char const* label);
 void        gui_item_set_icon(pgui_elem_t* item, pax_buf_t* icon);
 void        gui_item_set_value(pgui_elem_t* item, char const* value);
@@ -61,4 +62,8 @@ pgui_elem_t* gui_text_new(pax_font_t const* font, float size, float line_height)
 void         gui_text_clear(pgui_elem_t* text);
 void         gui_text_add_line(pgui_elem_t* text, char const* format, ...) __attribute__((format(printf, 2, 3)));
 void         gui_text_add_blank(pgui_elem_t* text);  // An empty line (a gap)
+// Font, size and pitch, and color (0: the theme's foreground) of the lines added after this. gui_text_clear() goes
+// back to the values given to gui_text_new().
+void         gui_text_set_style(pgui_elem_t* text, pax_font_t const* font, float size, float line_height);
+void         gui_text_set_color(pgui_elem_t* text, pax_col_t color);
 size_t       gui_text_line_count(pgui_elem_t* text);

@@ -9,7 +9,9 @@
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"
+#include "gui_elements.h"
 #include "menu/menu_helpers.h"
+#include "menu/screen_run.h"
 #include "menu/message_dialog.h"
 #include "pax_gfx.h"
 #include "pax_matrix.h"
@@ -35,15 +37,15 @@ typedef enum {
     ACTION_AUDIO,
 } menu_home_action_t;
 
-static void execute_action(menu_t* menu, menu_home_action_t action) {
+static void execute_action(pgui_elem_t* list, menu_home_action_t action) {
     switch (action) {
         case ACTION_KEYBOARD_STUCK_KEYS: {
             char result_buffer[128];
             bool test_result = test_keyboard_stuck_keys(result_buffer, sizeof(result_buffer));
             if (test_result) {
-                menu_set_value(menu, 0, "PASS");
+                gui_item_set_value(pgui_child_get(list, 0), "PASS");
             } else {
-                menu_set_value(menu, 0, "FAIL");
+                gui_item_set_value(pgui_child_get(list, 0), "FAIL");
                 message_dialog(get_icon(ICON_ERROR), "Keyboard: stuck keys test", result_buffer, "OK");
             }
             break;
@@ -150,38 +152,19 @@ static void execute_action(menu_t* menu, menu_home_action_t action) {
     }
 }
 
-static void render(menu_t* menu, bool partial, bool icons) {
-    pax_buf_t*   buffer = display_get_buffer();
-    gui_theme_t* theme  = get_theme();
-
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    if (!partial || icons) {
-#if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_BUG_REPORT), "Hardware test"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
-#else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_BUG_REPORT), "Hardware test"}}), 1,
-            ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2,
-            ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1);
-#endif
-    }
-
+// The live values (rows 2 to 5), read again on every refresh and after every action
+static void update_values(pgui_elem_t* list) {
     uint8_t position_index = 2;
 
     bool usb_enabled = false;
     bsp_power_get_usb_host_boost_enabled(&usb_enabled);
-    menu_set_value(menu, position_index++, usb_enabled ? "On" : "Off");
+    gui_item_set_value(pgui_child_get(list, position_index++), usb_enabled ? "On" : "Off");
 
     uint8_t kb_backlight = 0;
     bsp_input_get_backlight_brightness(&kb_backlight);
     char kb_backlight_str[6];
     snprintf(kb_backlight_str, sizeof(kb_backlight_str), "%u%%", kb_backlight);
-    menu_set_value(menu, position_index++, kb_backlight_str);
+    gui_item_set_value(pgui_child_get(list, position_index++), kb_backlight_str);
 
     bsp_radio_state_t radio_state = BSP_POWER_RADIO_STATE_OFF;
     bsp_power_get_radio_state(&radio_state);
@@ -200,7 +183,7 @@ static void render(menu_t* menu, bool partial, bool icons) {
             radio_state_str = "Unknown";
             break;
     }
-    // menu_set_value(menu, position_index++, radio_state_str);
+    // gui_item_set_value(pgui_child_get(list, position_index++), radio_state_str);
 
     bool  gyro_enabled  = false;
     bool  accel_enabled = false;
@@ -211,17 +194,25 @@ static void render(menu_t* menu, bool partial, bool icons) {
     snprintf(gyro_string, sizeof(gyro_string), "%4.2f, %4.2f, %4.2f dps", gyro_x, gyro_y, gyro_z);
     char accel_string[32] = {0};
     snprintf(accel_string, sizeof(accel_string), "%4.2f, %4.2f, %4.2f m/s²", accel_x, accel_y, accel_z);
-    menu_set_value(menu, position_index++, gyro_enabled ? gyro_string : "Disabled");
-    menu_set_value(menu, position_index++, accel_enabled ? accel_string : "Disabled");
+    gui_item_set_value(pgui_child_get(list, position_index++), gyro_enabled ? gyro_string : "Disabled");
+    gui_item_set_value(pgui_child_get(list, position_index++), accel_enabled ? accel_string : "Disabled");
 
-    menu_render(buffer, menu, position, theme, partial);
-    display_blit_buffer(buffer);
+    (void)radio_state_str;
+}
+
+static void on_accept(pgui_elem_t* list) {
+    pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
+    if (item != NULL) {
+        execute_action(list, (menu_home_action_t)pgui_get_userdata(item));
+    }
+    update_values(list);
+}
+
+static void on_refresh(gui_screen_t* screen) {
+    update_values(screen->root);
 }
 
 void menu_hardware_test(void) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
     menu_t menu = {0};
     menu_initialize(&menu);
     menu_insert_item_value(&menu, "Keyboard: stuck keys", "", NULL, (void*)ACTION_KEYBOARD_STUCK_KEYS, -1);
@@ -233,7 +224,7 @@ void menu_hardware_test(void) {
     // menu_insert_item_value(&menu, "Radio mode", "", NULL, (void*)ACTION_TOGGLE_RADIO_MODE, -1);
     menu_insert_item_value(&menu, "Gyroscope", "", NULL, (void*)ACTION_TOGGLE_GYROSCOPE, -1);
     menu_insert_item_value(&menu, "Accelerometer", "", NULL, (void*)ACTION_TOGGLE_ACCELEROMETER, -1);
-    // Keep the tests below last: render() walks the value columns of the rows
+    // Keep the tests below last: update_values() walks the value columns of the rows
     // above by index, starting at position_index = 2.
     menu_insert_item_value(&menu, "LED test", "", NULL, (void*)ACTION_LED, -1);
     menu_set_value(&menu, 6, "Click to run");
@@ -242,47 +233,32 @@ void menu_hardware_test(void) {
     menu_set_value(&menu, 7, "Click to run");
 #endif
 
-    render(&menu, false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                menu_free(&menu);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(&menu, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(&menu, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                void* arg = menu_get_callback_args(&menu, menu_get_position(&menu));
-                                execute_action(&menu, (menu_home_action_t)arg);
-                                render(&menu, false, true);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(&menu, true, true);
-        }
+    pgui_elem_t* list = gui_menu_build(&menu, false);
+    menu_free(&menu);
+    if (list == NULL) {
+        return;
     }
+    pgui_set_callback(list, on_accept);
+    update_values(list);
+
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#else
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ⏎ Select"}};
+#endif
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_BUG_REPORT), "Hardware test"}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_right,
+        .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+        .home_is_back       = true,
+        .on_refresh         = on_refresh,
+    };
+    gui_screen_run(&screen);
+    pgui_delete_recursive(list);
 }

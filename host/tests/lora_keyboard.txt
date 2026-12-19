@@ -1,0 +1,15 @@
+# LoRa information: radio status, refreshed every second, and storing the frequency offset
+devices tanmatsu
+key f3
+key down
+key down
+key return
+shot lora_information
+wait 1000
+shot after_refresh
+key f4
+shot offset_stored
+key esc
+shot after_dialog
+key esc
+shot information
