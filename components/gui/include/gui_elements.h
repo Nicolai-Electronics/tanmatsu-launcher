@@ -42,6 +42,10 @@ void        gui_item_set_right_text(pgui_elem_t* item, char const* text);
 char const* gui_item_get_label(pgui_elem_t* item);
 char const* gui_item_get_value(pgui_elem_t* item);
 
+// Lists: let Left/Right move to the previous/next item too (as the home menu on kami does). Off by default: on
+// other screens Left/Right are free for the screen.
+void gui_list_set_horizontal_keys(pgui_elem_t* list, bool enable);
+
 // Select an item of a list or grid (scrolling it into view). Marks the changed items for redrawing.
 void gui_container_select(pgui_elem_t* container, size_t index);
 

@@ -31,6 +31,7 @@ typedef struct {
     size_t    previous;       // Previously selected item (menu_t's previous_position)
     bool      full_pending;   // Draw everything next time (after a layout or a scroll)
     bool      scrolled;       // The visible items changed since the last draw
+    bool      horizontal;     // Lists: Left/Right also move to the previous/next item
 } container_data_t;
 
 typedef struct {
@@ -239,6 +240,11 @@ static void container_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgu
 
 // ---- Containers: selection and input ---------------------------------------------------------------------------------
 
+void gui_list_set_horizontal_keys(pgui_elem_t* list, bool enable) {
+    container_data_t* data = pgui_get_custom_data(list);
+    data->horizontal       = enable;
+}
+
 void gui_container_select(pgui_elem_t* container, size_t index) {
     size_t count = child_count(container);
     if (count == 0) {
@@ -308,11 +314,11 @@ static pgui_resp_t container_event(pax_vec2i gfx_size, pax_vec2i pos, pgui_elem_
             container_move(elem, columns);
             return PGUI_RESP_CAPTURED;
         case PGUI_INPUT_LEFT:
-            if (!data->grid) return PGUI_RESP_IGNORED;
+            if (!data->grid && !data->horizontal) return PGUI_RESP_IGNORED;
             container_move(elem, -1);
             return PGUI_RESP_CAPTURED;
         case PGUI_INPUT_RIGHT:
-            if (!data->grid) return PGUI_RESP_IGNORED;
+            if (!data->grid && !data->horizontal) return PGUI_RESP_IGNORED;
             container_move(elem, 1);
             return PGUI_RESP_CAPTURED;
         case PGUI_INPUT_ACCEPT: {

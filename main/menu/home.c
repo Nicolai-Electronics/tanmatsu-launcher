@@ -25,6 +25,8 @@
 #include "information.h"
 #include "lora.h"
 #include "menu/menu_helpers.h"
+#include "menu/screen_run.h"
+#include "gui_elements.h"
 #include "menu/menu_repository_client_categories.h"
 #include "menu/message_dialog.h"
 #include "menu/nametag.h"
@@ -164,33 +166,20 @@ static void describe_addons(char* description, size_t description_size) {
     describe_addon(ADDON_LOCATION_CATT, &description[strlen(description)], description_size - strlen(description));
 }
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons,
-                   bool provisioned, bool name_match) {
-    if (!partial || icons) {
+typedef struct {
+    bool provisioned;
+    bool name_match;
+    bool power_button_latch;
+} home_state_t;
 
-#if defined(GAMEPAD_UI)
-        gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Settings"}};
-        gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
-#else
-        gui_element_icontext_t footer_left[] = {{get_icon(ICON_F2), "Tools"},
-                                                {get_icon(ICON_F3), "Information"},
-                                                {get_icon(ICON_F5), "Settings"},
-                                                {get_icon(ICON_F6), "USB mode"}};
-
-        gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ / ← / → | ⏎ Select"}};
-#endif
-
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_HOME), "Home"}}), 1, footer_left,
-                                     sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
-                                     sizeof(footer_right) / sizeof(footer_right[0]));
-    }
-#if defined(CONFIG_BSP_TARGET_KAMI)
-    menu_render(buffer, menu, position, theme, partial);
-#else
-    menu_render_grid(buffer, menu, position, theme, partial);
-#endif
-
+// The status line under the grid: radio, provisioning and add-on messages (redrawn every time, as before)
+static void draw_status(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
+    (void)full;
+    home_state_t* state       = screen->user_ctx;
+    bool          provisioned = state->provisioned;
+    bool          name_match  = state->name_match;
+    gui_theme_t*  theme       = get_theme();
+    pax_vec2_t    position    = menu_calc_position(buffer, theme);
     if (wifi_stack_get_task_done()) {
         if (pax_buf_get_height(buffer) >= 480) {
             pax_simple_rect(buffer, theme->menu.palette.color_background, position.x0,
@@ -237,7 +226,6 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
             }
         }
     }
-    display_blit_buffer(buffer);
 }
 
 static void keyboard_backlight(void) {
@@ -276,16 +264,102 @@ static void is_provisioned(bool* out_provisioned, bool* out_name_match) {
     *out_name_match = strcmp(identity.name, expected_name) == 0;
 }
 
+// Accept on the grid: the selected item's action
+static void on_accept(pgui_elem_t* container) {
+    pgui_elem_t* item = pgui_child_get(container, pgui_get_selection(container));
+    if (item != NULL) {
+        execute_action((menu_home_action_t)pgui_get_userdata(item));
+    }
+}
+
+// Screen-level keys. Everything handled here gets a full redraw afterwards, as before. The back keys (Esc, F1, B,
+// Home) are swallowed: Home is the top level.
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    home_state_t* state = screen->user_ctx;
+    if (event->type == INPUT_EVENT_TYPE_ACTION && event->args_action.type == BSP_INPUT_ACTION_TYPE_POWER_BUTTON) {
+        if (event->args_action.state) {
+            state->power_button_latch = true;
+        } else if (state->power_button_latch) {
+            state->power_button_latch = false;
+            charging_mode(display_get_buffer(), get_theme());
+            return GUI_SCREEN_INPUT_REDRAW;
+        }
+        return GUI_SCREEN_INPUT_HANDLED;
+    }
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    bsp_input_event_args_navigation_t const* nav = &event->args_navigation;
+    switch (nav->key) {
+        case BSP_INPUT_NAVIGATION_KEY_ESC:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+        case BSP_INPUT_NAVIGATION_KEY_HOME:
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_F1:
+        case BSP_INPUT_NAVIGATION_KEY_F2:
+        case BSP_INPUT_NAVIGATION_KEY_F3:
+        case BSP_INPUT_NAVIGATION_KEY_F4:
+        case BSP_INPUT_NAVIGATION_KEY_START:
+        case BSP_INPUT_NAVIGATION_KEY_MENU:
+        case BSP_INPUT_NAVIGATION_KEY_F5:
+        case BSP_INPUT_NAVIGATION_KEY_F6:
+        case BSP_INPUT_NAVIGATION_KEY_SUPER:
+            break;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+    if (!nav->state) {
+        return GUI_SCREEN_INPUT_HANDLED;
+    }
+    switch (nav->key) {
+        case BSP_INPUT_NAVIGATION_KEY_F1:
+            if (nav->modifiers & BSP_INPUT_MODIFIER_CTRL_L) {
+                toggle_usb_mode();
+            }
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_F2:
+            execute_action(ACTION_TOOLS);
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_F3:
+            execute_action(ACTION_INFORMATION);
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_F4:
+        case BSP_INPUT_NAVIGATION_KEY_START:
+            if (nav->modifiers & BSP_INPUT_MODIFIER_FUNCTION) {
+                keyboard_backlight();
+            }
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_MENU:
+        case BSP_INPUT_NAVIGATION_KEY_F5:
+            if (nav->modifiers & BSP_INPUT_MODIFIER_FUNCTION) {
+                display_backlight();
+            } else {
+                execute_action(ACTION_SETTINGS);
+            }
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_F6:
+            if (nav->modifiers & BSP_INPUT_MODIFIER_FUNCTION) {
+                busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Coprocessor update", "Stopping WiFi...", false);
+                esp_wifi_stop();
+                bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
+                busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Coprocessor update", "Starting forced update...", false);
+                coprocessor_flash(true);
+            } else {
+                execute_action(ACTION_USB_MODE);
+            }
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_SUPER:
+            execute_action(ACTION_APPS);
+            break;
+        default:
+            break;
+    }
+    return GUI_SCREEN_INPUT_REDRAW;
+}
+
 void menu_home(void) {
-    pax_buf_t*   buffer = display_get_buffer();
-    gui_theme_t* theme  = get_theme();
-
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    bool provisioned = false;
-    bool name_match  = false;
-    is_provisioned(&provisioned, &name_match);
+    home_state_t state = {0};
+    is_provisioned(&state.provisioned, &state.name_match);
 
     menu_t menu = {0};
     menu_initialize(&menu);
@@ -307,124 +381,39 @@ void menu_home(void) {
         menu_insert_item_icon(&menu, "Sensors", NULL, (void*)ACTION_SENSORS, -1, get_icon(ICON_INFO));
     }
 
-    /*menu_t footer_menu = {0};
-    menu_initialize(&footer_menu);
-    menu_insert_item_icon(&footer_menu, "Tools", NULL, (void*)ACTION_TOOLS, -1, get_icon(ICON_F2));
-    menu_insert_item_icon(&footer_menu, "Information", NULL, (void*)ACTION_INFORMATION, -1, get_icon(ICON_F3));
-    menu_insert_item_icon(&footer_menu, "Settings", NULL, (void*)ACTION_SETTINGS, -1, get_icon(ICON_F5));
-    menu_insert_item_icon(&footer_menu, "Toggle USB mode", NULL, (void*)ACTION_USB_MODE, -1, get_icon(ICON_F6));*/
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Settings"}};
+    gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#else
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_F2), "Tools"},
+                                             {get_icon(ICON_F3), "Information"},
+                                             {get_icon(ICON_F5), "Settings"},
+                                             {get_icon(ICON_F6), "USB mode"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ / ← / → | ⏎ Select"}};
+#endif
 
-    pax_vec2_t position = menu_calc_position(buffer, theme);
+#if defined(CONFIG_BSP_TARGET_KAMI)
+    pgui_elem_t* items = gui_menu_build(&menu, false);
+    gui_list_set_horizontal_keys(items, true);  // Left/Right step through the list, as menu_navigate_*() did
+#else
+    pgui_elem_t* items = gui_menu_build(&menu, true);
+#endif
+    menu_free(&menu);
+    pgui_set_callback(items, on_accept);
 
-    bool power_button_latch = false;
-
-    render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-
+    gui_screen_t screen = {
+        .root               = items,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_HOME), "Home"}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_right,
+        .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+        .on_input           = on_input,
+        .on_draw            = draw_status,
+        .user_ctx           = &state,
+    };
     while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                                if (event.args_navigation.modifiers & BSP_INPUT_MODIFIER_CTRL_L) {
-                                    toggle_usb_mode();
-                                }
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_F2:
-                                execute_action(ACTION_TOOLS);
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_F3:
-                                execute_action(ACTION_INFORMATION);
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_F4:
-                            case BSP_INPUT_NAVIGATION_KEY_START:
-                                if (event.args_navigation.modifiers & BSP_INPUT_MODIFIER_FUNCTION) {
-                                    keyboard_backlight();
-                                }
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_MENU:
-                            case BSP_INPUT_NAVIGATION_KEY_F5:
-                                if (event.args_navigation.modifiers & BSP_INPUT_MODIFIER_FUNCTION) {
-                                    display_backlight();
-                                } else {
-                                    execute_action(ACTION_SETTINGS);
-                                }
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_F6:
-                                if (event.args_navigation.modifiers & BSP_INPUT_MODIFIER_FUNCTION) {
-                                    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Coprocessor update", "Stopping WiFi...",
-                                                false);
-                                    esp_wifi_stop();
-                                    bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
-                                    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Coprocessor update",
-                                                "Starting forced update...", false);
-                                    coprocessor_flash(true);
-                                } else {
-                                    execute_action(ACTION_USB_MODE);
-                                }
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_SUPER:
-                                execute_action(ACTION_APPS);
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_LEFT:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, position, true, false, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RIGHT:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, position, true, false, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous_row(&menu, theme);
-                                render(buffer, theme, &menu, position, true, false, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next_row(&menu, theme);
-                                render(buffer, theme, &menu, position, true, false, provisioned, name_match);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                void* arg = menu_get_callback_args(&menu, menu_get_position(&menu));
-                                execute_action((menu_home_action_t)arg);
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                case INPUT_EVENT_TYPE_ACTION:
-                    switch (event.args_action.type) {
-                        case BSP_INPUT_ACTION_TYPE_POWER_BUTTON:
-                            if (event.args_action.state) {
-                                power_button_latch = true;
-                            } else if (power_button_latch) {
-                                power_button_latch = false;
-                                charging_mode(buffer, theme);
-                                render(buffer, theme, &menu, position, false, true, provisioned, name_match);
-                            }
-                            break;
-                        default:
-                            break;
-                    }
-                    break;
-                default:
-                    break;
-            }
-        } else {
-            render(buffer, theme, &menu, position, true, true, provisioned, name_match);
-        }
+        gui_screen_run(&screen);  // Home never leaves (on_input keeps the back keys)
     }
 }

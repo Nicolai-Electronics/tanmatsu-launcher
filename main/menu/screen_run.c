@@ -116,6 +116,9 @@ int gui_screen_run(gui_screen_t* screen) {
         } else {
             pgui_redraw(buffer, screen->root, &screen->theme);
         }
+        if (screen->on_draw) {
+            screen->on_draw(screen, buffer, full);
+        }
         display_blit_buffer(buffer);
         screen->full_redraw = false;
         refresh_icons       = false;

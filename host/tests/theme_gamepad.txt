@@ -1,0 +1,26 @@
+# Theme list: the action marks the chosen theme and switches the theme live
+devices mch2022
+key right
+key right
+key right
+key gamepad_a
+key right
+key right
+key gamepad_a
+shot theme
+key down
+key gamepad_a
+shot theme_dark
+key down
+key down
+key gamepad_a
+shot theme_blue
+key up
+key up
+key up
+key gamepad_a
+shot theme_light_again
+key gamepad_b
+shot settings
+key gamepad_b
+shot home

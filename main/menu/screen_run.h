@@ -40,6 +40,8 @@ struct gui_screen {
     // Optional: called every MENU_INPUT_REFRESH_TIMEOUT without input, before the status bar is refreshed. Can update
     // elements (they redraw if marked dirty).
     void (*on_refresh)(gui_screen_t* screen);
+    // Optional: draws extra content after the elements, before every blit (full: the whole screen was redrawn).
+    void (*on_draw)(gui_screen_t* screen, pax_buf_t* buffer, bool full);
     void* user_ctx;
 
     // Internal state
