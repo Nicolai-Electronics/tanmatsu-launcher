@@ -61,10 +61,10 @@ static void update_toggles(pgui_elem_t* list) {
 
     pgui_elem_t* row = find_row(list, ACTION_DOWNLOAD_ICONS);
     if (row != NULL) {
-        gui_item_set_value(row, download_icons ? "Enabled" : "Disabled");
+        gui_item_set_check(row, GUI_CHECK_BOX, download_icons);
     }
-    gui_item_set_value(find_row(list, ACTION_AUTO_CLEANUP), auto_cleanup ? "Enabled" : "Disabled");
-    gui_item_set_value(find_row(list, ACTION_MISMATCH_REINSTALL), mismatch_reinstall ? "Enabled" : "Disabled");
+    gui_item_set_check(find_row(list, ACTION_AUTO_CLEANUP), GUI_CHECK_BOX, auto_cleanup);
+    gui_item_set_check(find_row(list, ACTION_MISMATCH_REINSTALL), GUI_CHECK_BOX, mismatch_reinstall);
 }
 
 // The text fields show the stored values (after a reset)

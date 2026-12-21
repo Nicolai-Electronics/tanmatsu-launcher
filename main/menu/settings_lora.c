@@ -42,10 +42,16 @@ static gui_element_icontext_t footer_edit_inline[] = {{NULL, "Type to edit | ⏎
 #if defined(GAMEPAD_UI)
 static gui_element_icontext_t footer_edit_text[]   = {{NULL, MCH2022_SYM_A " Edit"}};
 static gui_element_icontext_t footer_edit_values[] = {{NULL, MCH2022_SYM_A " Edit"}};
+static gui_element_icontext_t footer_toggle[]      = {{NULL, MCH2022_SYM_A " Toggle"}};
 #else
 static gui_element_icontext_t footer_edit_text[]   = {{NULL, "↑ / ↓ | ⏎ Edit"}};
 static gui_element_icontext_t footer_edit_values[] = {{NULL, "↑ / ↓ | ← / → Edit"}};
+static gui_element_icontext_t footer_toggle[]      = {{NULL, "↑ / ↓ | ⏎ Toggle"}};
 #endif
+
+static bool is_toggle(menu_setting_t setting) {
+    return setting == SETTING_AUTOMATIC_OFFSET || setting == SETTING_LOW_DATA_RATE_OPTIMIZATION;
+}
 
 static menu_setting_t selected_setting(pgui_elem_t* list) {
     pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
@@ -101,9 +107,8 @@ static void update_values(pgui_elem_t* list) {
     gui_item_set_value(find_row(list, SETTING_CODING_RATE), value_buffer);
     snprintf(value_buffer, sizeof(value_buffer), "%u dBm", power);
     gui_item_set_value(find_row(list, SETTING_POWER), value_buffer);
-    gui_item_set_value(find_row(list, SETTING_LOW_DATA_RATE_OPTIMIZATION),
-                       low_data_rate_optimization ? "Enabled" : "Disabled");
-    gui_item_set_value(find_row(list, SETTING_AUTOMATIC_OFFSET), automatic_offset ? "Enabled" : "Disabled");
+    gui_item_set_check(find_row(list, SETTING_LOW_DATA_RATE_OPTIMIZATION), GUI_CHECK_BOX, low_data_rate_optimization);
+    gui_item_set_check(find_row(list, SETTING_AUTOMATIC_OFFSET), GUI_CHECK_BOX, automatic_offset);
     snprintf(value_buffer, sizeof(value_buffer), "%" PRId32 " Hz", offset);
     gui_item_set_value(find_row(list, SETTING_OFFSET), value_buffer);
 }
@@ -267,8 +272,19 @@ static void choose_footer(gui_screen_t* screen, bool full) {
     bool text = gui_text_field_selected(screen->root) != NULL;
     if (text && gui_text_field_get_inline()) {
         screen->footer_right = footer_edit_inline;
+    } else if (text) {
+        screen->footer_right = footer_edit_text;
     } else {
-        screen->footer_right = text ? footer_edit_text : footer_edit_values;
+        screen->footer_right = is_toggle(selected_setting(screen->root)) ? footer_toggle : footer_edit_values;
+    }
+}
+
+// Accept on a checkbox row toggles it (Left/Right do too); the text fields handle their own
+static void on_accept(pgui_elem_t* list) {
+    menu_setting_t setting = selected_setting(list);
+    if (is_toggle(setting)) {
+        edit_updown(setting, true);
+        update_values(list);
     }
 }
 
@@ -334,6 +350,7 @@ void menu_settings_lora(void) {
     update_fields(list);
     update_values(list);
     gui_container_select(list, 0);
+    pgui_set_callback(list, on_accept);
 
 #if defined(GAMEPAD_UI)
     gui_element_icontext_t footer_left[] = {{NULL, MCH2022_SYM_B " Back"}};

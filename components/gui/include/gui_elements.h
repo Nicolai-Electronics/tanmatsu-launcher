@@ -66,6 +66,15 @@ void        gui_item_set_label(pgui_elem_t* item, char const* label);
 void        gui_item_set_icon(pgui_elem_t* item, pax_buf_t* icon);
 void        gui_item_set_value(pgui_elem_t* item, char const* value);
 void        gui_item_set_right_text(pgui_elem_t* item, char const* text);
+// List items: a checkbox (on/off settings) or radio mark (one choice of several) in the value column, drawn instead of
+// the value. GUI_CHECK_NONE goes back to the value. The screen changes the state on Accept; the item doesn't.
+typedef enum {
+    GUI_CHECK_NONE,
+    GUI_CHECK_BOX,
+    GUI_CHECK_RADIO,
+} gui_check_style_t;
+void        gui_item_set_check(pgui_elem_t* item, gui_check_style_t style, bool checked);
+bool        gui_item_get_checked(pgui_elem_t* item);
 char const* gui_item_get_label(pgui_elem_t* item);
 pgui_elem_t* gui_item_get_container(pgui_elem_t* item);  // The list or grid the item was added to (or NULL)
 char const* gui_item_get_value(pgui_elem_t* item);

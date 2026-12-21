@@ -29,6 +29,9 @@ shot low_data_rate_toggled
 key down
 key right
 shot automatic_offset_toggled
+key return
+shot automatic_offset_return
+key return
 key down
 shot offset
 key esc

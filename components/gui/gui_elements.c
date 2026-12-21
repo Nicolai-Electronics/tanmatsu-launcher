@@ -53,6 +53,8 @@ typedef struct {
     int          scroll;     // Text fields: horizontal scroll of the value while editing
     gui_text_field_commit_t on_commit;
     pgui_elem_t* container;  // Set when added to a list or grid
+    gui_check_style_t check;    // A checkbox or radio mark in the value column instead of a value
+    bool              checked;
 } item_data_t;
 
 // The launcher draws without clipping: keep the parent's clip rectangle for the children
@@ -407,6 +409,42 @@ static void item_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_the
 static bool field_editing_inline(pgui_elem_t* elem, bool selected);
 static void field_render_editing(pax_buf_t* gfx, pgui_elem_t* elem);
 
+// A checkbox (square) or radio mark (circle) at the end of the value column, the height of the text, in the text's
+// color: an outline, filled inside when checked. Only palette colors, so it works on the e-paper too.
+static void check_render(pax_buf_t* gfx, item_data_t const* data, pax_vec2i pos, pax_vec2i size, bool selected) {
+    gui_theme_t const* theme              = current_theme;
+    int                horizontal_padding = 7;  // As menu_render_item()
+    int                box                = (int)theme->menu.text_height;
+    if (box > theme->menu.list_entry_height - 6) {
+        box = theme->menu.list_entry_height - 6;
+    }
+    int       xv    = pos.x + 1 + (int)floorf(size.x / 2);  // The value column, as menu_render_item()
+    int       x     = xv + (int)floorf(size.x / 2) - horizontal_padding - box;
+    int       y     = pos.y + (theme->menu.list_entry_height - box) / 2;
+    pax_col_t color = selected ? theme->menu.palette.color_active_foreground : theme->menu.palette.color_foreground;
+    // Outline and fill are whole pixels around the same center, so the fill sits in the middle. The circle is centered
+    // on a pixel (an odd diameter), which makes pax draw it symmetrically.
+    if (data->check == GUI_CHECK_RADIO) {
+        int   diameter = (box - 1) | 1;  // Odd, at most box
+        float r        = diameter / 2.0f;  // Ends in .5: the edges fall between pixel centers, so no rounding ties
+        float cx       = x + diameter / 2 + 0.5f;
+        float cy       = y + diameter / 2 + 0.5f;
+        pax_draw_hollow_circle(gfx, color, cx, cy, r, r - 1);
+        if (data->checked) {
+            int dot = (int)(diameter * 0.45f) | 1;  // Odd too: 7 px in a 15 or 17 px ring
+            pax_simple_circle(gfx, color, cx, cy, dot / 2.0f);
+        }
+    } else {
+        pax_simple_rect(gfx, color, x, y, box, 1);
+        pax_simple_rect(gfx, color, x, y + box - 1, box, 1);
+        pax_simple_rect(gfx, color, x, y, 1, box);
+        pax_simple_rect(gfx, color, x + box - 1, y, 1, box);
+        if (data->checked) {
+            pax_simple_rect(gfx, color, x + 3, y + 3, box - 6, box - 6);
+        }
+    }
+}
+
 static void item_render(pax_buf_t* gfx, pgui_elem_t* elem, bool selected) {
     item_data_t* data = pgui_get_custom_data(elem);
     if (data->textbox != NULL && field_editing_inline(elem, selected)) {
@@ -416,6 +454,13 @@ static void item_render(pax_buf_t* gfx, pgui_elem_t* elem, bool selected) {
     menu_item_t  item = item_as_menu_item(data);
     pax_vec2i    pos  = pgui_get_pos(elem);
     pax_vec2i    size = pgui_get_size(elem);
+    if (!data->tile && data->check != GUI_CHECK_NONE) {
+        item.value = "";
+        menu_render_item(gfx, &item, (gui_theme_t*)current_theme,
+                         (pax_vec2_t){pos.x, pos.y, pos.x + size.x, pos.y + size.y}, pos.y, selected);
+        check_render(gfx, data, pos, size, selected);
+        return;
+    }
     if (data->tile) {
         menu_render_grid_item(gfx, &item, (gui_theme_t*)current_theme, pos.x, pos.y, size.x, size.y, selected);
     } else {
@@ -747,6 +792,21 @@ void gui_item_set_right_text(pgui_elem_t* item, char const* text) {
     }
     replace_string(&data->right_text, text);
     mark_changed(item);
+}
+
+void gui_item_set_check(pgui_elem_t* item, gui_check_style_t style, bool checked) {
+    item_data_t* data = pgui_get_custom_data(item);
+    if (data->check == style && data->checked == checked) {
+        return;  // Unchanged: no redraw
+    }
+    data->check   = style;
+    data->checked = checked;
+    mark_changed(item);
+}
+
+bool gui_item_get_checked(pgui_elem_t* item) {
+    item_data_t* data = pgui_get_custom_data(item);
+    return data->check != GUI_CHECK_NONE && data->checked;
 }
 
 char const* gui_item_get_label(pgui_elem_t* item) {

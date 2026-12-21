@@ -158,7 +158,7 @@ static void update_values(pgui_elem_t* list) {
 
     bool usb_enabled = false;
     bsp_power_get_usb_host_boost_enabled(&usb_enabled);
-    gui_item_set_value(pgui_child_get(list, position_index++), usb_enabled ? "On" : "Off");
+    gui_item_set_check(pgui_child_get(list, position_index++), GUI_CHECK_BOX, usb_enabled);
 
     uint8_t kb_backlight = 0;
     bsp_input_get_backlight_brightness(&kb_backlight);
