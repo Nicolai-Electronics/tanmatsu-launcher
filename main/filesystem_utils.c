@@ -278,15 +278,18 @@ size_t fs_utils_get_file_size(FILE* fd) {
     return fsize;
 }
 
-uint8_t* fs_utils_load_file_to_ram(FILE* fd) {
+uint8_t* fs_utils_load_file_to_ram(FILE* fd, bool null_terminate) {
     fseek(fd, 0, SEEK_END);
     size_t fsize = ftell(fd);
     fseek(fd, 0, SEEK_SET);
-    uint8_t* file = malloc(fsize);
+    uint8_t* file = malloc(null_terminate ? fsize + 1 : fsize);
     if (file == NULL) return NULL;
     if (fsize > 0 && fread(file, fsize, 1, fd) != 1) {
         free(file);
         return NULL;
+    }
+    if (null_terminate) {
+        file[fsize] = '\0';
     }
     return file;
 }

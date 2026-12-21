@@ -20,6 +20,7 @@
 //   sdcard on|off           Insert or remove the SD card
 //   usbkeyboard on|off      Connect or disconnect a USB keyboard (only on targets with USB host)
 //   plugins on|off          Install three fake plugins, or none (only on targets with launcher plugins)
+//   apps on|off             Install the test apps of host/apps in /int/apps, or remove /int/apps
 //   device-skip / device-mask  Only used on a real device (tools/gui_snapshots.py), ignored here
 //
 // A screenshot is taken when the launcher waits for input, after it has handled all earlier input.
@@ -209,6 +210,9 @@ static uint64_t run_script(void) {
             if (strcmp(arguments, "on") != 0 && strcmp(arguments, "off") != 0) fail("plugins: '%s'", arguments);
             if (!host_plugins_supported()) fail("plugins: %s has no launcher plugins (use a devices line)", HOST_DEVICE);
             host_plugins_set_installed(strcmp(arguments, "on") == 0);
+        } else if (strcmp(command, "apps") == 0) {
+            if (strcmp(arguments, "on") != 0 && strcmp(arguments, "off") != 0) fail("apps: '%s'", arguments);
+            host_vfs_set_test_apps(strcmp(arguments, "on") == 0);
         } else {
             fail("unknown command '%s'", command);
         }

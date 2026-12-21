@@ -64,6 +64,9 @@ void host_plugins_set_installed(bool installed);
 // fat/<device> in root_dir/int; the SD card (/sd) is root_dir/sd.
 void host_vfs_init(const char* root_dir, bool fresh);
 
+// Install the test apps of host/apps in /int/apps, or remove /int/apps
+void host_vfs_set_test_apps(bool installed);
+
 // ---- NVS (compat/host_nvs.c) ---------------------------------------------------------------------------------------
 
 // Use a file to keep NVS between runs (NULL: in memory only, starts empty).

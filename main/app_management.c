@@ -487,7 +487,7 @@ esp_err_t app_mgmt_install_from_file(const char* slug, const char* name, uint32_
     }
 
     size_t   file_size = fs_utils_get_file_size(fd);
-    uint8_t* file_data = fs_utils_load_file_to_ram(fd);
+    uint8_t* file_data = fs_utils_load_file_to_ram(fd, false);
     fastclose(fd);
 
     if (file_data == NULL) {

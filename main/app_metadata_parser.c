@@ -11,6 +11,7 @@
 #include "esp_vfs.h"
 #include "esp_vfs_fat.h"
 #include "fastopen.h"
+#include "filesystem_utils.h"
 #include "icons.h"
 #include "pax_codecs.h"
 #include "pax_gfx.h"
@@ -18,19 +19,6 @@
 #include "sys/unistd.h"
 
 static const char* TAG = "App metadata";
-
-static uint8_t* load_file_to_ram(FILE* fd) {
-    fseek(fd, 0, SEEK_END);
-    size_t fsize = ftell(fd);
-    fseek(fd, 0, SEEK_SET);
-    uint8_t* file = malloc(fsize);
-    if (file == NULL) return NULL;
-    if (fsize > 0 && fread(file, fsize, 1, fd) != 1) {
-        free(file);
-        return NULL;
-    }
-    return file;
-}
 
 appfs_handle_t find_appfs_handle_for_slug(const char* search_slug) {
     appfs_handle_t appfs_fd = appfsNextEntry(APPFS_INVALID_FD);
@@ -56,7 +44,7 @@ bool get_executable_revision(const char* path, const char* slug, uint32_t* out_r
         return false;
     }
 
-    char* json_data = (char*)load_file_to_ram(fd);
+    char* json_data = (char*)fs_utils_load_file_to_ram(fd, true);
     fastclose(fd);
 
     if (json_data == NULL) {
@@ -140,7 +128,7 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
         return;
     }
 
-    char* json_data = (char*)load_file_to_ram(fd);
+    char* json_data = (char*)fs_utils_load_file_to_ram(fd, true);
     fastclose(fd);
 
     if (json_data == NULL) {

@@ -53,6 +53,18 @@ void host_vfs_init(const char* root_dir, bool fresh) {
     run(command);
 }
 
+void host_vfs_set_test_apps(bool installed) {
+    char command[3 * PATH_MAX + 128];
+    if (installed) {
+        snprintf(command, sizeof(command),
+                 "mkdir -p '%s/apps' && find '%s' -mindepth 1 -maxdepth 1 -type d -exec cp -r {} '%s/apps/' ';'",
+                 int_dir, HOST_APPS_DIR, int_dir);
+    } else {
+        snprintf(command, sizeof(command), "rm -rf '%s/apps'", int_dir);
+    }
+    run(command);
+}
+
 // Returns the host path for a launcher path, using buffer when it has to be rewritten.
 static const char* map(const char* path, char* buffer, size_t size) {
     if (path == NULL || int_dir[0] == '\0') {

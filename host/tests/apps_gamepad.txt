@@ -1,0 +1,43 @@
+# Apps list and app details with the test apps (host/apps), with joystick and buttons: start (fails on the host),
+# cache, details, move question, delete
+devices mch2022 kami
+apps on
+key right
+key gamepad_a
+shot list
+key down
+shot blinky
+key down
+key down
+shot dice
+key gamepad_a
+shot dice_start
+key gamepad_b
+shot dice_after_start
+key down
+key start
+shot asteroid_cache
+key gamepad_b
+shot asteroid_after_cache
+key menu
+shot details
+key gamepad_b
+shot back_from_details
+key down
+key menu
+shot details_blinky
+key menu
+shot move_question
+key gamepad_b
+shot move_cancelled
+key select
+shot details_delete_question
+key gamepad_b
+key gamepad_b
+shot back_from_details_blinky
+key select
+shot delete_question
+key gamepad_a
+shot deleted
+key gamepad_b
+shot home

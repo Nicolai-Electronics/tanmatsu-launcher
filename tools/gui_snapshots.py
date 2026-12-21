@@ -138,6 +138,8 @@ def script_skip_reason(commands, device):
             return "connects or disconnects a USB keyboard, which can't be done remotely"
         if command == "plugins":
             return "installs fake plugins, which only exist in the PC build"
+        if command == "apps":
+            return "installs the PC build's test apps"
     return None
 
 
