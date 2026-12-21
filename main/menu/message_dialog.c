@@ -106,7 +106,8 @@ static wifi_ap_record_t connected_ap = {0};
 static gui_element_icontext_t wifi_indicator(void) {
     bool              radio_initialized = wifi_stack_get_initialized();
     wifi_mode_t       mode              = WIFI_MODE_NULL;
-    bsp_radio_state_t state;
+    // A BSP that can't report the radio state (mch2022) leaves it unset: assume the radio is running
+    bsp_radio_state_t state             = BSP_POWER_RADIO_STATE_APPLICATION;
     bsp_power_get_radio_state(&state);
     switch (state) {
         case BSP_POWER_RADIO_STATE_OFF:
