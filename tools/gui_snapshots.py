@@ -140,6 +140,8 @@ def script_skip_reason(commands, device):
             return "installs fake plugins, which only exist in the PC build"
         if command == "apps":
             return "installs the PC build's test apps"
+        if command == "network":
+            return "uses the PC build's fixture repository as server"
     return None
 
 

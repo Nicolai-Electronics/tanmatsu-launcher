@@ -193,57 +193,7 @@ void host_plugins_set_installed(bool installed) {
 }
 #endif
 
-// ---- Network: there is none ----------------------------------------------------------------------------------------
-
-struct http_session {
-    http_result_t last_result;
-};
-
-http_session_t http_session_begin(const char* initial_url) {
-    (void)initial_url;
-    http_session_t session = calloc(1, sizeof(struct http_session));
-    if (session != NULL) {
-        session->last_result = HTTP_RESULT_OK;
-    }
-    return session;
-}
-
-void http_session_set_callback(http_session_t session, download_callback_t callback, const char* text) {
-    (void)session;
-    (void)callback;
-    (void)text;
-}
-
-bool http_session_download_ram(http_session_t session, const char* url, uint8_t** ptr, size_t* size) {
-    (void)url;
-    (void)ptr;
-    (void)size;
-    if (session) session->last_result = HTTP_RESULT_TIMEOUT;
-    return false;
-}
-
-bool http_session_post_ram(http_session_t session, const char* url, const char* content_type, const char* body,
-                           size_t body_length, uint8_t** ptr, size_t* size) {
-    (void)content_type;
-    (void)body;
-    (void)body_length;
-    return http_session_download_ram(session, url, ptr, size);
-}
-
-bool http_session_download_file(http_session_t session, const char* url, const char* path) {
-    (void)url;
-    (void)path;
-    if (session) session->last_result = HTTP_RESULT_TIMEOUT;
-    return false;
-}
-
-http_result_t http_session_get_last_result(http_session_t session) {
-    return session ? session->last_result : HTTP_RESULT_OTHER;
-}
-
-void http_session_end(http_session_t session) {
-    free(session);
-}
+// ---- Network (HTTP is in fake_http.c) -----------------------------------------------------------------------------
 
 esp_err_t download_icons(bool delete_old_files) {
     (void)delete_old_files;

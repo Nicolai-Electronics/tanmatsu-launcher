@@ -4,6 +4,7 @@
 #include <string.h>
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "host.h"
 #include "wifi_connection.h"
 
 esp_event_base_t const WIFI_EVENT = "WIFI_EVENT";
@@ -65,8 +66,11 @@ esp_err_t esp_wifi_set_config(wifi_interface_t interface, wifi_config_t* conf) {
 }
 
 esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t* ap_info) {
-    (void)ap_info;
-    return ESP_ERR_WIFI_BASE + 4;  // ESP_ERR_WIFI_NOT_CONNECT
+    if (!host_network_connected()) {
+        return ESP_ERR_WIFI_BASE + 4;  // ESP_ERR_WIFI_NOT_CONNECT
+    }
+    *ap_info = scan_results[0];  // "network on": connected to the first network a scan finds
+    return ESP_OK;
 }
 
 esp_err_t esp_wifi_scan_start(const wifi_scan_config_t* config, bool block) {
@@ -125,7 +129,7 @@ bool wifi_connection_await(uint64_t max_delay_millis) {
 }
 
 bool wifi_connection_is_connected(void) {
-    return false;
+    return host_network_connected();
 }
 
 esp_netif_ip_info_t* wifi_get_ip_info(void) {
@@ -138,7 +142,7 @@ esp_netif_t* wifi_get_netif(void) {
 }
 
 esp_err_t wifi_connect_try_all(void) {
-    return ESP_FAIL;
+    return host_network_connected() ? ESP_OK : ESP_FAIL;
 }
 
 // Defined in main.c on the device

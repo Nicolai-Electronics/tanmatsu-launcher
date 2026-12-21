@@ -58,6 +58,11 @@ void host_usb_keyboard_set_connected(bool connected);
 bool host_plugins_supported(void);
 void host_plugins_set_installed(bool installed);
 
+// Network (fakes/fake_http.c): when connected, Wi-Fi reports a connection and HTTP requests are answered from the
+// fixture repository in host/repository; otherwise there is no connection and requests time out.
+void host_network_set_connected(bool connected);
+bool host_network_connected(void);
+
 // ---- File system (compat/host_vfs.c) -------------------------------------------------------------------------------
 
 // Map the launcher's mount points to host folders. The internal FAT partition (/int) starts as a copy of

@@ -51,6 +51,7 @@ sdcard on                       # insert (or remove: off) the SD card
 usbkeyboard on                  # connect (or disconnect: off) a USB keyboard; targets with USB host only
 plugins on                      # install three fake plugins (or none: off); targets with launcher plugins only
 apps on                         # install the test apps of host/apps in /int/apps (or remove /int/apps: off)
+network on                      # connect to Wi-Fi, with host/repository as app repository (or disconnect: off)
 ```
 
 The same scripts also run on a real device with `tools/gui_snapshots.py` (`make gui-snapshots`, see the
@@ -71,7 +72,7 @@ not, there is no tolerance.
 | FreeRTOS queues and tasks, virtual clock, NVS (in memory or a file), logging | `src/compat/` |
 | File system: `/int` and `/sd` are redirected to host folders (`-Wl,--wrap` on `fopen`, `stat`, ...); `/int` starts as a copy of `fat/<device>` | `src/compat/host_vfs.c` |
 | BSP with each target's display format, size, rotation and input type | `src/bsp/host_bsp.c` |
-| Fakes: Wi-Fi (not connected; a scan finds three networks), LoRa, radio, coprocessor, AppFS (empty), HTTP (no network), plugins (none), eFuse identity | `src/fakes/` |
+| Fakes: Wi-Fi (not connected; a scan finds three networks), LoRa, radio, coprocessor, AppFS (empty, refuses new apps), HTTP (no network, or the fixture repository of `repository/` after `network on`, see `fakes/fake_http.c`), plugins (none), eFuse identity | `src/fakes/` |
 | Start-up: the GUI part of `app_main()` | `src/host_app.c` |
 | Test runner, simulator | `src/gui_test.c`, `src/sim.c` |
 

@@ -210,7 +210,8 @@ foreach(dir ${ELF_API_DIR}/include ${BADGE_ELF_DIR}/include ${DSI_ABSTRACTION_DI
     endif()
 endforeach()
 target_compile_definitions(launcher_host PUBLIC HOST_DEVICE="${DEVICE}" HOST_FAT_DIR="${REPO}/fat/${DEVICE}"
-                                                   HOST_APPS_DIR="${HOST}/apps")
+                                                   HOST_APPS_DIR="${HOST}/apps"
+                                                   HOST_REPOSITORY_DIR="${HOST}/repository")
 target_link_libraries(launcher_host PUBLIC pax_gui pax_gfx pax_codecs Threads::Threads m)
 
 # Absolute paths used by the launcher (/int, /sd) are redirected to host folders: see src/compat/host_vfs.c.
