@@ -52,7 +52,7 @@ struct gui_screen {
     // elements (they redraw if marked dirty).
     void (*on_refresh)(gui_screen_t* screen);
     // Optional: called before every draw (full: the whole screen will be redrawn), e.g. to pick the footer for the
-    // selected element.
+    // selected element. Pointing footer_left or footer_right at another array redraws the whole screen.
     void (*on_before_draw)(gui_screen_t* screen, bool full);
     // Optional: draws extra content after the elements, before every blit (full: the whole screen was redrawn).
     void (*on_draw)(gui_screen_t* screen, pax_buf_t* buffer, bool full);

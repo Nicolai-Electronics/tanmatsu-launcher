@@ -381,7 +381,7 @@ pgui_elem_t* gui_grid_new(void) {
 
 static menu_item_t item_as_menu_item(item_data_t const* data) {
     char const* value = data->value;
-    if (data->textbox != NULL) {
+    if (data->textbox != NULL && value == NULL) {  // A text field shows its display value if it has one
         value = pgui_get_text(data->textbox);
         if (value == NULL) {
             value = "";
@@ -712,6 +712,11 @@ bool gui_text_field_commit_selected(pgui_elem_t* root) {
 pgui_elem_t* gui_text_field_selected(pgui_elem_t* root) {
     pgui_elem_t* leaf = selected_leaf(root);
     return is_field(leaf) ? leaf : NULL;
+}
+
+pgui_elem_t* gui_item_get_container(pgui_elem_t* item) {
+    item_data_t* data = pgui_get_custom_data(item);
+    return data != NULL ? data->container : NULL;
 }
 
 void gui_item_set_label(pgui_elem_t* item, char const* label) {

@@ -11,9 +11,10 @@
 #include "icons.h"
 #include "lora.h"
 #include "lora_settings_handler.h"
+#include "gui_elements.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
-#include "menu/textedit.h"
+#include "menu/screen_run.h"
 #include "nvs_settings.h"
 #include "pax_gfx.h"
 #include "pax_matrix.h"
@@ -35,32 +36,35 @@ typedef enum {
     SETTING_LOW_DATA_RATE_OPTIMIZATION,
 } menu_setting_t;
 
-static void render(menu_t* menu, bool partial, bool icons) {
-    pax_buf_t*   buffer = display_get_buffer();
-    gui_theme_t* theme  = get_theme();
+#define NUMBER_SIZE 16
 
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    menu_setting_t setting = (menu_setting_t)menu_get_callback_args(menu, menu_get_position(menu));
-
-    if (!partial || icons) {
+static gui_element_icontext_t footer_edit_inline[] = {{NULL, "Type to edit | ⏎ Save | Esc Undo"}};
 #if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa radio"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+static gui_element_icontext_t footer_edit_text[]   = {{NULL, MCH2022_SYM_A " Edit"}};
+static gui_element_icontext_t footer_edit_values[] = {{NULL, MCH2022_SYM_A " Edit"}};
 #else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa radio"}}), 1,
-            ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2,
-            (setting == SETTING_FREQUENCY || setting == SETTING_OFFSET)
-                ? ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit"}})
-                : ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ← / → Edit"}}),
-            1);
+static gui_element_icontext_t footer_edit_text[]   = {{NULL, "↑ / ↓ | ⏎ Edit"}};
+static gui_element_icontext_t footer_edit_values[] = {{NULL, "↑ / ↓ | ← / → Edit"}};
 #endif
-    }
 
+static menu_setting_t selected_setting(pgui_elem_t* list) {
+    pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
+    return item != NULL ? (menu_setting_t)pgui_get_userdata(item) : SETTING_NONE;
+}
+
+static pgui_elem_t* find_row(pgui_elem_t* list, menu_setting_t setting) {
+    for (ptrdiff_t i = 0; pgui_child_get(list, i) != NULL; i++) {
+        pgui_elem_t* item = pgui_child_get(list, i);
+        if ((menu_setting_t)pgui_get_userdata(item) == setting) {
+            return item;
+        }
+    }
+    return NULL;
+}
+
+// The stored values; read again every refresh and after every change. The frequency and offset fields show them
+// formatted while they're not edited in place; their text (in Hz) is set when the screen opens and after a commit.
+static void update_values(pgui_elem_t* list) {
     uint32_t frequency = 0;
     device_settings_get_lora_frequency(&frequency);
     uint8_t spreading_factor = 0;
@@ -86,80 +90,63 @@ static void render(menu_t* menu, bool partial, bool icons) {
     bool low_data_rate_optimization = false;
     nvs_settings_get_lora_low_data_rate_optimization(&low_data_rate_optimization);
 
-    size_t position_index = 0;
-    char   value_buffer[16];
+    char value_buffer[16];
     snprintf(value_buffer, sizeof(value_buffer), "%3.3f MHz", (float)(frequency) / 1000000.0);
-    menu_set_value(menu, position_index++, value_buffer);
+    gui_item_set_value(find_row(list, SETTING_FREQUENCY), value_buffer);
     snprintf(value_buffer, sizeof(value_buffer), "%u", spreading_factor);
-    menu_set_value(menu, position_index++, value_buffer);
+    gui_item_set_value(find_row(list, SETTING_SPREADING_FACTOR), value_buffer);
     snprintf(value_buffer, sizeof(value_buffer), "%.1f kHz", bandwidth_float);
-    menu_set_value(menu, position_index++, value_buffer);
+    gui_item_set_value(find_row(list, SETTING_BANDWIDTH), value_buffer);
     snprintf(value_buffer, sizeof(value_buffer), "%u", coding_rate);
-    menu_set_value(menu, position_index++, value_buffer);
+    gui_item_set_value(find_row(list, SETTING_CODING_RATE), value_buffer);
     snprintf(value_buffer, sizeof(value_buffer), "%u dBm", power);
-    menu_set_value(menu, position_index++, value_buffer);
-    menu_set_value(menu, position_index++, low_data_rate_optimization ? "Enabled" : "Disabled");
-    menu_set_value(menu, position_index++, automatic_offset ? "Enabled" : "Disabled");
+    gui_item_set_value(find_row(list, SETTING_POWER), value_buffer);
+    gui_item_set_value(find_row(list, SETTING_LOW_DATA_RATE_OPTIMIZATION),
+                       low_data_rate_optimization ? "Enabled" : "Disabled");
+    gui_item_set_value(find_row(list, SETTING_AUTOMATIC_OFFSET), automatic_offset ? "Enabled" : "Disabled");
     snprintf(value_buffer, sizeof(value_buffer), "%" PRId32 " Hz", offset);
-    menu_set_value(menu, position_index++, value_buffer);
-
-    menu_render(buffer, menu, position, theme, partial);
-    display_blit_buffer(buffer);
+    gui_item_set_value(find_row(list, SETTING_OFFSET), value_buffer);
 }
 
-void edit_frequency(menu_t* menu) {
-    pax_buf_t*   buffer    = display_get_buffer();
-    gui_theme_t* theme     = get_theme();
-    char         temp[16]  = {0};
-    bool         accepted  = false;
-    uint32_t     frequency = 0;
+// The text of the frequency and offset fields: the stored values in Hz
+static void update_fields(pgui_elem_t* list) {
+    char     temp[NUMBER_SIZE];
+    uint32_t frequency = 0;
     device_settings_get_lora_frequency(&frequency);
     snprintf(temp, sizeof(temp), "%" PRIu32, frequency);
-    menu_textedit(buffer, theme, "Frequency (Hz)", temp, sizeof(temp), true, &accepted);
-    if (accepted) {
-        uint32_t new_frequency = strtoul(temp, NULL, 10);
-        if (new_frequency < 1) {
-            return;
-        }
-        nvs_settings_set_lora_frequency(new_frequency);
-        snprintf(temp, sizeof(temp), "%" PRIu32, new_frequency);
-        menu_set_value(menu, 0, temp);
-    }
-}
-
-void edit_offset(menu_t* menu) {
-    pax_buf_t*   buffer   = display_get_buffer();
-    gui_theme_t* theme    = get_theme();
-    char         temp[16] = {0};
-    bool         accepted = false;
-    int32_t      offset   = 0;
+    gui_text_field_set_text(find_row(list, SETTING_FREQUENCY), temp);
+    int32_t offset = 0;
     nvs_settings_get_lora_offset(&offset);
     snprintf(temp, sizeof(temp), "%" PRId32, offset);
-    menu_textedit(buffer, theme, "Offset (Hz)", temp, sizeof(temp), true, &accepted);
-    if (accepted) {
-        int32_t new_offset = strtol(temp, NULL, 10);
-        nvs_settings_set_lora_offset(new_offset);
-        snprintf(temp, sizeof(temp), "%" PRId32, new_offset);
-        menu_set_value(menu, 5, temp);
-    }
+    gui_text_field_set_text(find_row(list, SETTING_OFFSET), temp);
 }
 
-static void edit(menu_t* menu) {
-    menu_setting_t setting = (menu_setting_t)menu_get_callback_args(menu, menu_get_position(menu));
-    switch (setting) {
-        case SETTING_FREQUENCY:
-            edit_frequency(menu);
-            break;
-        case SETTING_OFFSET:
-            edit_offset(menu);
-            break;
-        default:
-            break;
-    }
+static bool is_digit(char c) {
+    return c >= '0' && c <= '9';
 }
 
-static void edit_updown(menu_t* menu, bool up) {
-    menu_setting_t setting = (menu_setting_t)menu_get_callback_args(menu, menu_get_position(menu));
+static bool is_digit_or_minus(char c) {
+    return is_digit(c) || c == '-';
+}
+
+static void save_frequency(pgui_elem_t* field, char const* text) {
+    uint32_t new_frequency = strtoul(text, NULL, 10);
+    if (new_frequency >= 1) {
+        nvs_settings_set_lora_frequency(new_frequency);
+    }
+    pgui_elem_t* list = gui_item_get_container(field);
+    update_fields(list);  // Back to the stored value if it was not accepted, and normalized
+    update_values(list);
+}
+
+static void save_offset(pgui_elem_t* field, char const* text) {
+    nvs_settings_set_lora_offset(strtol(text, NULL, 10));
+    pgui_elem_t* list = gui_item_get_container(field);
+    update_fields(list);
+    update_values(list);
+}
+
+static void edit_updown(menu_setting_t setting, bool up) {
     switch (setting) {
         case SETTING_FREQUENCY:
             break;
@@ -274,74 +261,99 @@ static void apply(void) {
     }
 }
 
-void menu_settings_lora(void) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    menu_t menu = {0};
-    menu_initialize(&menu);
-
-    menu_insert_item_value(&menu, "Frequency", "", NULL, (void*)SETTING_FREQUENCY, -1);
-    menu_insert_item_value(&menu, "Spreading factor", "", NULL, (void*)SETTING_SPREADING_FACTOR, -1);
-    menu_insert_item_value(&menu, "Bandwidth", "", NULL, (void*)SETTING_BANDWIDTH, -1);
-    menu_insert_item_value(&menu, "Coding rate", "", NULL, (void*)SETTING_CODING_RATE, -1);
-    menu_insert_item_value(&menu, "Transmit power", "", NULL, (void*)SETTING_POWER, -1);
-    menu_insert_item_value(&menu, "Low data rate optimization", "", NULL, (void*)SETTING_LOW_DATA_RATE_OPTIMIZATION,
-                           -1);
-    menu_insert_item_value(&menu, "Automatic frequency offset", "", NULL, (void*)SETTING_AUTOMATIC_OFFSET, -1);
-    menu_insert_item_value(&menu, "Manual frequency offset", "", NULL, (void*)SETTING_OFFSET, -1);
-
-    render(&menu, false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                apply();
-                                menu_free(&menu);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(&menu, false, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(&menu, false, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                edit(&menu);
-                                render(&menu, false, true);
-                                break;
-                            }
-                            case BSP_INPUT_NAVIGATION_KEY_LEFT: {
-                                edit_updown(&menu, false);
-                                render(&menu, false, true);
-                                break;
-                            }
-                            case BSP_INPUT_NAVIGATION_KEY_RIGHT: {
-                                edit_updown(&menu, true);
-                                render(&menu, false, true);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(&menu, true, true);
-        }
+// The footer hint depends on the selected row, and for the text fields on how they're edited
+static void choose_footer(gui_screen_t* screen, bool full) {
+    (void)full;
+    bool text = gui_text_field_selected(screen->root) != NULL;
+    if (text && gui_text_field_get_inline()) {
+        screen->footer_right = footer_edit_inline;
+    } else {
+        screen->footer_right = text ? footer_edit_text : footer_edit_values;
     }
+}
+
+// Left/Right change the selected value (the text fields move their cursor); Up/Down redraw everything, as before
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_UP:
+        case BSP_INPUT_NAVIGATION_KEY_DOWN:
+            gui_screen_request_redraw(screen);
+            return GUI_SCREEN_INPUT_PASS;
+        case BSP_INPUT_NAVIGATION_KEY_LEFT:
+        case BSP_INPUT_NAVIGATION_KEY_RIGHT:
+            if (gui_text_field_selected(screen->root) != NULL) {
+                return GUI_SCREEN_INPUT_PASS;
+            }
+            edit_updown(selected_setting(screen->root), event->args_navigation.key == BSP_INPUT_NAVIGATION_KEY_RIGHT);
+            update_values(screen->root);
+            return GUI_SCREEN_INPUT_REDRAW;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+}
+
+static void on_refresh(gui_screen_t* screen) {
+    update_values(screen->root);
+}
+
+static void add_row(pgui_elem_t* list, char const* label, menu_setting_t setting) {
+    pgui_elem_t* item = gui_list_item_new(label, NULL);
+    if (item != NULL) {
+        pgui_set_userdata(item, (void*)setting);
+        gui_item_set_value(item, "");
+        pgui_child_append(list, item);
+    }
+}
+
+static void add_field(pgui_elem_t* list, char const* label, char const* title, gui_text_field_commit_t save,
+                      bool (*filter)(char c), menu_setting_t setting) {
+    pgui_elem_t* field = gui_text_field_new(label, title, "", NUMBER_SIZE - 1, save);
+    if (field != NULL) {
+        pgui_set_userdata(field, (void*)setting);
+        gui_text_field_set_filter(field, filter);
+        pgui_child_append(list, field);
+    }
+}
+
+void menu_settings_lora(void) {
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return;
+    }
+    add_field(list, "Frequency", "Frequency (Hz)", save_frequency, is_digit, SETTING_FREQUENCY);
+    add_row(list, "Spreading factor", SETTING_SPREADING_FACTOR);
+    add_row(list, "Bandwidth", SETTING_BANDWIDTH);
+    add_row(list, "Coding rate", SETTING_CODING_RATE);
+    add_row(list, "Transmit power", SETTING_POWER);
+    add_row(list, "Low data rate optimization", SETTING_LOW_DATA_RATE_OPTIMIZATION);
+    add_row(list, "Automatic frequency offset", SETTING_AUTOMATIC_OFFSET);
+    add_field(list, "Manual frequency offset", "Offset (Hz)", save_offset, is_digit_or_minus, SETTING_OFFSET);
+    update_fields(list);
+    update_values(list);
+    gui_container_select(list, 0);
+
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[] = {{NULL, MCH2022_SYM_B " Back"}};
+#else
+    gui_element_icontext_t footer_left[] = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
+#endif
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa radio"}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_edit_text,
+        .footer_right_count = 1,
+        .home_is_back       = true,
+        .on_input           = on_input,
+        .on_refresh         = on_refresh,
+        .on_before_draw     = choose_footer,
+    };
+    gui_screen_run(&screen);  // Saves the field being edited when the screen is left
+    pgui_delete_recursive(list);
+    apply();                  // So the radio gets the new values, including that field
 }

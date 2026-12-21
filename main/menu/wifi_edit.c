@@ -6,11 +6,12 @@
 #include "esp_wifi_types_generic.h"
 #include "freertos/idf_additions.h"
 #include "gui_element_footer.h"
+#include "gui_elements.h"
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/menu_helpers.h"
-#include "menu/textedit.h"
+#include "menu/screen_run.h"
 #include "message_dialog.h"
 #include "pax_gfx.h"
 #include "pax_matrix.h"
@@ -18,7 +19,6 @@
 #include "wifi.h"
 #include "wifi_connection.h"
 #include "wifi_settings.h"
-// #include "shapes/pax_misc.h"
 
 typedef enum {
     ACTION_NONE,
@@ -31,27 +31,23 @@ typedef enum {
     ACTION_LAST,
 } menu_wifi_edit_action_t;
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons) {
-    if (!partial || icons) {
-#if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Exit"}, {NULL, MCH2022_SYM_START " Save"}}), 2,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
-#else
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}), 1,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},
-                                                                 {get_icon(ICON_F1), "Exit without saving"},
-                                                                 {get_icon(ICON_F4), "Save and exit"}}),
-                                     3, ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit setting"}}), 1);
-#endif
-    }
+#define GUI_SCREEN_RESULT_SAVED 1
 
-    menu_render(buffer, menu, position, theme, partial);
-    display_blit_buffer(buffer);
-}
+typedef struct {
+    wifi_settings_t settings;  // Edited in memory; written by Save
+    uint8_t         index;
+    gui_screen_t*   screen;
+    bool            rebuild;  // The security changed: rebuild the rows before the next draw
+} wifi_edit_t;
+
+static wifi_edit_t* edit = NULL;  // The form being shown (one at a time)
+
+static gui_element_icontext_t footer_edit_inline[] = {{NULL, "Type to edit | ⏎ Save | Esc Undo"}};
+#if defined(GAMEPAD_UI)
+static gui_element_icontext_t footer_edit[] = {{NULL, MCH2022_SYM_A " Edit"}};
+#else
+static gui_element_icontext_t footer_edit[] = {{NULL, "↑ / ↓ | ⏎ Edit setting"}};
+#endif
 
 const char* authmode_to_string(wifi_auth_mode_t authmode) {
     switch (authmode) {
@@ -105,255 +101,247 @@ const char* phase2_to_string(esp_eap_ttls_phase2_types phase2) {
     }
 }
 
-static void menu_populate(menu_t* menu, wifi_settings_t* settings) {
-    size_t previous_position = menu_get_position(menu);
-    while (menu_get_length(menu) > 0) {
-        menu_remove_item(menu, 0);
-    }
 
-    char temp[129] = {0};
-    memcpy(temp, settings->ssid, sizeof(settings->ssid));
-    menu_insert_item_value(menu, "SSID", temp, NULL, (void*)ACTION_SSID, -1);
-
-    menu_insert_item_value(menu, "Security", authmode_to_string(settings->authmode), NULL, (void*)ACTION_AUTHMODE, -1);
-
-    if (settings->authmode != WIFI_AUTH_OPEN) {
-        memset(temp, 0, sizeof(temp));
-        memcpy(temp, settings->password, sizeof(settings->password));
-        menu_insert_item_value(menu, "Password", temp, NULL, (void*)ACTION_PASSWORD, -1);
-    }
-
-    if (settings->authmode == WIFI_AUTH_ENTERPRISE || settings->authmode == WIFI_AUTH_WPA3_ENTERPRISE ||
-        settings->authmode == WIFI_AUTH_WPA2_WPA3_ENTERPRISE) {
-        memset(temp, 0, sizeof(temp));
-        memcpy(temp, settings->identity, sizeof(settings->identity));
-        menu_insert_item_value(menu, "Identity", temp, NULL, (void*)ACTION_IDENTITY, -1);
-
-        memset(temp, 0, sizeof(temp));
-        memcpy(temp, settings->username, sizeof(settings->username));
-        menu_insert_item_value(menu, "Username", temp, NULL, (void*)ACTION_USERNAME, -1);
-
-        menu_insert_item_value(menu, "Phase 2", phase2_to_string(settings->phase2), NULL, (void*)ACTION_PHASE2, -1);
-    }
-
-    if (previous_position >= menu_get_length(menu)) {
-        previous_position = menu_get_length(menu) - 1;
-    }
-    menu_set_position(menu, previous_position);
+static bool is_enterprise(wifi_auth_mode_t authmode) {
+    return authmode == WIFI_AUTH_ENTERPRISE || authmode == WIFI_AUTH_WPA3_ENTERPRISE ||
+           authmode == WIFI_AUTH_WPA2_WPA3_ENTERPRISE;
 }
 
-/*static void menu_update(menu_t* menu, wifi_settings_t* settings) {
-    char temp[129] = {0};
-    memset(temp, 0, sizeof(temp));
-    memcpy(temp, settings->ssid, sizeof(settings->ssid));
-    menu_set_value(menu, 0, temp);
-
-    menu_set_value(menu, 1, authmode_to_string(settings->authmode));
-
-    memset(temp, 0, sizeof(temp));
-    memcpy(temp, settings->password, sizeof(settings->password));
-    menu_set_value(menu, 2, temp);
-
-    memset(temp, 0, sizeof(temp));
-    memcpy(temp, settings->identity, sizeof(settings->identity));
-    menu_set_value(menu, 3, temp);
-
-    memset(temp, 0, sizeof(temp));
-    memcpy(temp, settings->username, sizeof(settings->username));
-    menu_set_value(menu, 4, temp);
-
-    menu_set_value(menu, 5, phase2_to_string(settings->phase2));
-}*/
-
-static void edit_ssid(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, wifi_settings_t* settings) {
-    char temp[129] = {0};
-    bool accepted  = false;
-    memset(temp, 0, sizeof(temp));
-    memcpy(temp, settings->ssid, sizeof(settings->ssid));
-    menu_textedit(buffer, theme, "SSID", temp, sizeof(settings->ssid), true, &accepted);
-    if (accepted) {
-        memcpy(settings->ssid, temp, sizeof(settings->ssid));
-        menu_set_value(menu, 0, temp);
+// The settings field a text row edits
+static char* field_buffer(menu_wifi_edit_action_t action, size_t* size) {
+    switch (action) {
+        case ACTION_SSID:
+            *size = sizeof(edit->settings.ssid);
+            return edit->settings.ssid;
+        case ACTION_PASSWORD:
+            *size = sizeof(edit->settings.password);
+            return edit->settings.password;
+        case ACTION_IDENTITY:
+            *size = sizeof(edit->settings.identity);
+            return edit->settings.identity;
+        case ACTION_USERNAME:
+            *size = sizeof(edit->settings.username);
+            return edit->settings.username;
+        default:
+            *size = 0;
+            return NULL;
     }
 }
 
-static void edit_authmode(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, menu_t* menu_authmode,
-                          pax_vec2_t position, wifi_settings_t* settings, QueueHandle_t input_event_queue) {
-    menu_set_position(menu_authmode, 0);
-    for (size_t i = 0; i < menu_get_length(menu_authmode); i++) {
-        if ((wifi_auth_mode_t)menu_get_callback_args(menu_authmode, i) == settings->authmode) {
-            menu_set_position(menu_authmode, i);
+// A text field committed (Return, leaving the row, the on-screen keyboard, or Save): into the in-memory settings
+static void commit_field(pgui_elem_t* field, char const* text) {
+    size_t size   = 0;
+    char*  target = field_buffer((menu_wifi_edit_action_t)pgui_get_userdata(field), &size);
+    if (target != NULL) {
+        memset(target, 0, size);
+        strncpy(target, text, size);  // As before: a value of the full size has no terminator
+    }
+}
+
+static void add_field(pgui_elem_t* list, char const* label, menu_wifi_edit_action_t action) {
+    size_t size   = 0;
+    char*  source = field_buffer(action, &size);
+    char   temp[129] = {0};
+    memcpy(temp, source, size);
+    pgui_elem_t* field = gui_text_field_new(label, label, temp, size - 1, commit_field);
+    if (field != NULL) {
+        pgui_set_userdata(field, (void*)action);
+        pgui_child_append(list, field);
+    }
+}
+
+static void add_value(pgui_elem_t* list, char const* label, char const* value, menu_wifi_edit_action_t action) {
+    pgui_elem_t* item = gui_list_item_new(label, NULL);
+    if (item != NULL) {
+        pgui_set_userdata(item, (void*)action);
+        gui_item_set_value(item, value);
+        pgui_child_append(list, item);
+    }
+}
+
+static void on_accept(pgui_elem_t* list);
+
+// The rows for the current security mode (as menu_populate() did)
+static pgui_elem_t* build_form(size_t position) {
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return NULL;
+    }
+    add_field(list, "SSID", ACTION_SSID);
+    add_value(list, "Security", authmode_to_string(edit->settings.authmode), ACTION_AUTHMODE);
+    if (edit->settings.authmode != WIFI_AUTH_OPEN) {
+        add_field(list, "Password", ACTION_PASSWORD);
+    }
+    if (is_enterprise(edit->settings.authmode)) {
+        add_field(list, "Identity", ACTION_IDENTITY);
+        add_field(list, "Username", ACTION_USERNAME);
+        add_value(list, "Phase 2", phase2_to_string(edit->settings.phase2), ACTION_PHASE2);
+    }
+    gui_container_select(list, position);  // Clamped to the last row
+    pgui_set_callback(list, on_accept);
+    return list;
+}
+
+// ---- Security and Phase 2 pickers ----
+
+// Return / A: choose the selected entry (pick() reads the selection)
+static void picker_accept(pgui_elem_t* list) {
+    gui_screen_exit(pgui_get_userdata(list), 0);
+}
+
+typedef struct {
+    char const* label;
+    int         value;
+} choice_t;
+
+// A list of choices with the current one selected; returns the chosen value, or -1 when the user went back
+static int pick(char const* title, choice_t const* choices, size_t count, int current) {
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return -1;
+    }
+    size_t selected = 0;
+    for (size_t i = 0; i < count; i++) {
+        pgui_elem_t* item = gui_list_item_new(choices[i].label, NULL);
+        if (item != NULL) {
+            pgui_set_userdata(item, (void*)(intptr_t)choices[i].value);
+            pgui_child_append(list, item);
+        }
+        if (choices[i].value == current) {
+            selected = i;
+        }
+    }
+    gui_container_select(list, selected);
+
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#else
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Go back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ⏎ Select"}};
+#endif
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), (char*)title}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_right,
+        .footer_right_count = 1,
+        .home_is_back       = true,
+    };
+    pgui_set_userdata(list, &screen);
+    pgui_set_callback(list, picker_accept);
+    int          result = gui_screen_run(&screen);
+    pgui_elem_t* chosen = pgui_child_get(list, pgui_get_selection(list));
+    int          value  = chosen != NULL ? (int)(intptr_t)pgui_get_userdata(chosen) : -1;
+    pgui_delete_recursive(list);
+    return result == GUI_SCREEN_RESULT_BACK ? -1 : value;
+}
+
+static choice_t const authmodes[] = {
+    {"Open", WIFI_AUTH_OPEN},
+    {"WEP", WIFI_AUTH_WEP},
+    {"WPA (PSK)", WIFI_AUTH_WPA_PSK},
+    {"WPA2 (PSK)", WIFI_AUTH_WPA2_PSK},
+    {"WPA/WPA2 (PSK)", WIFI_AUTH_WPA_WPA2_PSK},
+    {"WPA2 (enterprise)", WIFI_AUTH_ENTERPRISE},
+    {"WPA3 (PSK)", WIFI_AUTH_WPA3_PSK},
+    {"WPA2/WPA3 (PSK)", WIFI_AUTH_WPA2_WPA3_PSK},
+    {"WAPI (PSK)", WIFI_AUTH_WAPI_PSK},
+    {"OWE", WIFI_AUTH_OWE},
+    {"WPA3 (ENT-192)", WIFI_AUTH_WPA3_ENT_192},
+    {"DPP", WIFI_AUTH_DPP},
+    {"WPA3 (enterprise)", WIFI_AUTH_WPA3_ENTERPRISE},
+    {"WPA2/WPA3 (enterprise)", WIFI_AUTH_WPA2_WPA3_ENTERPRISE},
+};
+
+static choice_t const phase2s[] = {
+    {"EAP", ESP_EAP_TTLS_PHASE2_EAP},           {"MSCHAPV2", ESP_EAP_TTLS_PHASE2_MSCHAPV2},
+    {"MSCHAP", ESP_EAP_TTLS_PHASE2_MSCHAP},     {"PAP", ESP_EAP_TTLS_PHASE2_PAP},
+    {"CHAP", ESP_EAP_TTLS_PHASE2_CHAP},
+};
+
+// ---- The form ----
+
+// Return / A on the Security and Phase 2 rows (the text fields handle their own)
+static void on_accept(pgui_elem_t* list) {
+    pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
+    if (item == NULL) {
+        return;
+    }
+    switch ((menu_wifi_edit_action_t)pgui_get_userdata(item)) {
+        case ACTION_AUTHMODE: {
+            int value = pick("Security", authmodes, sizeof(authmodes) / sizeof(authmodes[0]),
+                             edit->settings.authmode);
+            if (value >= 0) {
+                edit->settings.authmode = (wifi_auth_mode_t)value;
+                gui_item_set_value(item, authmode_to_string(edit->settings.authmode));
+            }
+            edit->rebuild = true;  // Show or hide the password and enterprise rows (after this event)
             break;
         }
-    }
-
-    bool partial = false;
-    while (1) {
-#if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, true, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Security"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
-#else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Security"}}), 1,
-            ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Go back"}}), 2,
-            ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1);
-#endif
-        menu_render(buffer, menu_authmode, position, theme, partial);
-        display_blit_buffer(buffer);
-        partial = true;
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(menu_authmode);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(menu_authmode);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                wifi_auth_mode_t authmode = (wifi_auth_mode_t)menu_get_callback_args(
-                                    menu_authmode, menu_get_position(menu_authmode));
-                                settings->authmode = authmode;
-                                menu_set_value(menu, 1, authmode_to_string(authmode));
-                                return;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
+        case ACTION_PHASE2: {
+            int value = pick("Phase 2", phase2s, sizeof(phase2s) / sizeof(phase2s[0]), edit->settings.phase2);
+            if (value >= 0) {
+                edit->settings.phase2 = (esp_eap_ttls_phase2_types)value;
+                gui_item_set_value(item, phase2_to_string(edit->settings.phase2));
             }
-        }
-    }
-}
-
-static void edit_password(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, wifi_settings_t* settings) {
-    char temp[129] = {0};
-    bool accepted  = false;
-    memset(temp, 0, sizeof(temp));
-    memcpy(temp, settings->password, sizeof(settings->password));
-    menu_textedit(buffer, theme, "Password", temp, sizeof(settings->password), true, &accepted);
-    if (accepted) {
-        memcpy(settings->password, temp, sizeof(settings->password));
-        menu_set_value(menu, 2, temp);
-    }
-}
-
-static void edit_identity(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, wifi_settings_t* settings) {
-    char temp[129] = {0};
-    bool accepted  = false;
-    memset(temp, 0, sizeof(temp));
-    memcpy(temp, settings->identity, sizeof(settings->identity));
-    menu_textedit(buffer, theme, "Identity", temp, sizeof(settings->identity), true, &accepted);
-    if (accepted) {
-        memcpy(settings->identity, temp, sizeof(settings->identity));
-        menu_set_value(menu, 3, temp);
-    }
-}
-
-static void edit_username(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, wifi_settings_t* settings) {
-    char temp[129] = {0};
-    bool accepted  = false;
-    memset(temp, 0, sizeof(temp));
-    memcpy(temp, settings->username, sizeof(settings->username));
-    menu_textedit(buffer, theme, "Username", temp, sizeof(settings->username), true, &accepted);
-    if (accepted) {
-        memcpy(settings->username, temp, sizeof(settings->username));
-        menu_set_value(menu, 4, temp);
-    }
-}
-
-static void edit_phase2(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, menu_t* menu_phase2, pax_vec2_t position,
-                        wifi_settings_t* settings, QueueHandle_t input_event_queue) {
-    menu_set_position(menu_phase2, 0);
-    for (size_t i = 0; i < menu_get_length(menu_phase2); i++) {
-        if ((esp_eap_ttls_phase2_types)menu_get_callback_args(menu_phase2, i) == settings->phase2) {
-            menu_set_position(menu_phase2, i);
             break;
         }
+        default:
+            break;
     }
+}
 
-    bool partial = false;
-    while (1) {
-#if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, true, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Phase 2"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
-#else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Phase 2"}}), 1,
-            ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Go back"}}), 2,
-            ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1);
-#endif
-        menu_render(buffer, menu_phase2, position, theme, partial);
-        display_blit_buffer(buffer);
-        partial = true;
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(menu_phase2);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(menu_phase2);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                esp_eap_ttls_phase2_types phase2 = (esp_eap_ttls_phase2_types)menu_get_callback_args(
-                                    menu_phase2, menu_get_position(menu_phase2));
-                                settings->phase2 = phase2;
-                                menu_set_value(menu, 5, phase2_to_string(phase2));
-                                return;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
+// F4 / Start: save (committing the field being edited first) and leave
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_F4:
+        case BSP_INPUT_NAVIGATION_KEY_START: {
+            gui_screen_commit_text(screen);
+            esp_err_t res = wifi_settings_set(edit->index, &edit->settings);
+            if (res == ESP_OK) {
+                gui_screen_exit(screen, GUI_SCREEN_RESULT_SAVED);
+                return GUI_SCREEN_INPUT_HANDLED;
             }
+            message_dialog(get_icon(ICON_ERROR), "Error", "Failed to save WiFi settings", "Go back");
+            return GUI_SCREEN_INPUT_REDRAW;
+        }
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+}
+
+// Rebuilds the rows after a security change, and picks the footer for the selected row
+static void on_before_draw(gui_screen_t* screen, bool full) {
+    (void)full;
+    if (edit->rebuild) {
+        edit->rebuild         = false;
+        ptrdiff_t    position = pgui_get_selection(screen->root);
+        pgui_elem_t* list     = build_form(position < 0 ? 0 : (size_t)position);
+        if (list != NULL) {
+            pgui_delete_recursive(screen->root);
+            screen->root = list;
         }
     }
+    bool text            = gui_text_field_selected(screen->root) != NULL;
+    screen->footer_right = text && gui_text_field_get_inline() ? footer_edit_inline : footer_edit;
 }
 
 bool menu_wifi_edit(pax_buf_t* buffer, gui_theme_t* theme, uint8_t index, bool new_entry, char* new_ssid,
                     wifi_auth_mode_t authmode) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    wifi_settings_t settings = {0};
+    (void)buffer;
+    (void)theme;
+    wifi_edit_t form = {.index = index};
     if (new_entry) {
-        strncpy(settings.ssid, new_ssid, sizeof(settings.ssid));
-        settings.authmode = authmode;
+        strncpy(form.settings.ssid, new_ssid, sizeof(form.settings.ssid));
+        form.settings.authmode = authmode;
     } else {
-        esp_err_t res = wifi_settings_get(index, &settings);
+        esp_err_t res = wifi_settings_get(index, &form.settings);
         if (res != ESP_OK) {
             char message[128];
             snprintf(message, sizeof(message), "%s, failed to read WiFi settings at index %u", esp_err_to_name(res),
@@ -364,118 +352,36 @@ bool menu_wifi_edit(pax_buf_t* buffer, gui_theme_t* theme, uint8_t index, bool n
         }
     }
 
-    // Menus for enum selection
-    menu_t menu_authmode = {0};
-    menu_insert_item(&menu_authmode, "Open", NULL, (void*)WIFI_AUTH_OPEN, -1);
-    menu_insert_item(&menu_authmode, "WEP", NULL, (void*)WIFI_AUTH_WEP, -1);
-    menu_insert_item(&menu_authmode, "WPA (PSK)", NULL, (void*)WIFI_AUTH_WPA_PSK, -1);
-    menu_insert_item(&menu_authmode, "WPA2 (PSK)", NULL, (void*)WIFI_AUTH_WPA2_PSK, -1);
-    menu_insert_item(&menu_authmode, "WPA/WPA2 (PSK)", NULL, (void*)WIFI_AUTH_WPA_WPA2_PSK, -1);
-    menu_insert_item(&menu_authmode, "WPA2 (enterprise)", NULL, (void*)WIFI_AUTH_ENTERPRISE, -1);
-    menu_insert_item(&menu_authmode, "WPA3 (PSK)", NULL, (void*)WIFI_AUTH_WPA3_PSK, -1);
-    menu_insert_item(&menu_authmode, "WPA2/WPA3 (PSK)", NULL, (void*)WIFI_AUTH_WPA2_WPA3_PSK, -1);
-    menu_insert_item(&menu_authmode, "WAPI (PSK)", NULL, (void*)WIFI_AUTH_WAPI_PSK, -1);
-    menu_insert_item(&menu_authmode, "OWE", NULL, (void*)WIFI_AUTH_OWE, -1);
-    menu_insert_item(&menu_authmode, "WPA3 (ENT-192)", NULL, (void*)WIFI_AUTH_WPA3_ENT_192, -1);
-    menu_insert_item(&menu_authmode, "DPP", NULL, (void*)WIFI_AUTH_DPP, -1);
-    menu_insert_item(&menu_authmode, "WPA3 (enterprise)", NULL, (void*)WIFI_AUTH_WPA3_ENTERPRISE, -1);
-    menu_insert_item(&menu_authmode, "WPA2/WPA3 (enterprise)", NULL, (void*)WIFI_AUTH_WPA2_WPA3_ENTERPRISE, -1);
-
-    menu_t menu_phase2 = {0};
-    menu_insert_item(&menu_phase2, "EAP", NULL, (void*)ESP_EAP_TTLS_PHASE2_EAP, -1);
-    menu_insert_item(&menu_phase2, "MSCHAPV2", NULL, (void*)ESP_EAP_TTLS_PHASE2_MSCHAPV2, -1);
-    menu_insert_item(&menu_phase2, "MSCHAP", NULL, (void*)ESP_EAP_TTLS_PHASE2_MSCHAP, -1);
-    menu_insert_item(&menu_phase2, "PAP", NULL, (void*)ESP_EAP_TTLS_PHASE2_PAP, -1);
-    menu_insert_item(&menu_phase2, "CHAP", NULL, (void*)ESP_EAP_TTLS_PHASE2_CHAP, -1);
-
-    // Menu for parameters
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    menu_populate(&menu, &settings);
-
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    render(buffer, theme, &menu, position, false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                menu_free(&menu);
-                                menu_free(&menu_authmode);
-                                menu_free(&menu_phase2);
-                                return false;
-                            case BSP_INPUT_NAVIGATION_KEY_F4:
-                            case BSP_INPUT_NAVIGATION_KEY_START: {
-                                esp_err_t res = wifi_settings_set(index, &settings);
-                                if (res == ESP_OK) {
-                                    return true;
-                                } else {
-                                    message_dialog(get_icon(ICON_ERROR), "Error", "Failed to save WiFi settings",
-                                                   "Go back");
-                                }
-                                break;
-                            }
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, position, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, position, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                menu_wifi_edit_action_t action =
-                                    (menu_wifi_edit_action_t)menu_get_callback_args(&menu, menu_get_position(&menu));
-                                switch (action) {
-                                    case ACTION_SSID:
-                                        edit_ssid(buffer, theme, &menu, &settings);
-                                        break;
-                                    case ACTION_AUTHMODE:
-                                        edit_authmode(buffer, theme, &menu, &menu_authmode, position, &settings,
-                                                      input_event_queue);
-                                        menu_populate(
-                                            &menu,
-                                            &settings);  // Repopulate menu to show or hide enterprise WiFi options
-                                        break;
-                                    case ACTION_PASSWORD:
-                                        edit_password(buffer, theme, &menu, &settings);
-                                        break;
-                                    case ACTION_IDENTITY:
-                                        edit_identity(buffer, theme, &menu, &settings);
-                                        break;
-                                    case ACTION_USERNAME:
-                                        edit_username(buffer, theme, &menu, &settings);
-                                        break;
-                                    case ACTION_PHASE2:
-                                        edit_phase2(buffer, theme, &menu, &menu_phase2, position, &settings,
-                                                    input_event_queue);
-                                        break;
-                                    default:
-                                        break;
-                                }
-                                render(buffer, theme, &menu, position, false, false);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(buffer, theme, &menu, position, true, true);
-        }
+    wifi_edit_t* previous = edit;
+    edit                  = &form;
+    pgui_elem_t* list     = build_form(0);
+    if (list == NULL) {
+        edit = previous;
+        return false;
     }
+
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[] = {{NULL, MCH2022_SYM_B " Exit"}, {NULL, MCH2022_SYM_START " Save"}};
+#else
+    gui_element_icontext_t footer_left[] = {
+        {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Exit without saving"}, {get_icon(ICON_F4), "Save and exit"}};
+#endif
+    gui_screen_t screen = {
+        .root                 = list,
+        .header               = ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}),
+        .header_count         = 1,
+        .footer_left          = footer_left,
+        .footer_left_count    = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right         = footer_edit,
+        .footer_right_count   = 1,
+        .home_is_back         = true,
+        .discard_text_on_exit = true,  // Only Save writes the settings
+        .on_input             = on_input,
+        .on_before_draw       = on_before_draw,
+    };
+    form.screen = &screen;
+    int result  = gui_screen_run(&screen);
+    pgui_delete_recursive(screen.root);
+    edit = previous;
+    return result == GUI_SCREEN_RESULT_SAVED;
 }

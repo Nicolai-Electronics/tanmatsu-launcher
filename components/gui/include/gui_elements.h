@@ -39,6 +39,8 @@ typedef bool (*gui_text_field_editor_t)(char const* title, char* text, size_t si
 pgui_elem_t* gui_text_field_new(char const* label, char const* title, char const* text, size_t max_len,
                                 gui_text_field_commit_t on_commit);
 void         gui_text_field_set_text(pgui_elem_t* field, char const* text);
+// gui_item_set_value() on a text field sets a display value, shown instead of the text while the field isn't edited in
+// place (e.g. "868.000 MHz" for a field edited in Hz). NULL shows the text.
 char const*  gui_text_field_get_text(pgui_elem_t* field);  // NULL if not a text field
 void         gui_text_field_set_filter(pgui_elem_t* field, bool (*filter)(char c));  // Characters that can be typed
 // Stop editing: commits the changes if there are any (returns whether it did)
@@ -65,6 +67,7 @@ void        gui_item_set_icon(pgui_elem_t* item, pax_buf_t* icon);
 void        gui_item_set_value(pgui_elem_t* item, char const* value);
 void        gui_item_set_right_text(pgui_elem_t* item, char const* text);
 char const* gui_item_get_label(pgui_elem_t* item);
+pgui_elem_t* gui_item_get_container(pgui_elem_t* item);  // The list or grid the item was added to (or NULL)
 char const* gui_item_get_value(pgui_elem_t* item);
 
 // Lists: let Left/Right move to the previous/next item too (as the home menu on kami does). Off by default: on

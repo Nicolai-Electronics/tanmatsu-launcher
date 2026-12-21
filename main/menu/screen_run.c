@@ -118,7 +118,12 @@ int gui_screen_run(gui_screen_t* screen) {
     while (1) {
         bool full = screen->full_redraw;
         if (screen->on_before_draw) {
+            gui_element_icontext_t* footer_left  = screen->footer_left;
+            gui_element_icontext_t* footer_right = screen->footer_right;
             screen->on_before_draw(screen, full);
+            if (screen->footer_left != footer_left || screen->footer_right != footer_right) {
+                full = true;  // The footer changed: the status bar is drawn only on full redraws
+            }
         }
         if (full) {
             prepare_layout(screen, buffer);
