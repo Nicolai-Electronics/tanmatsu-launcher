@@ -108,9 +108,11 @@ static uint8_t selected_index(pgui_elem_t* list) {
     return item != NULL ? (uint32_t)pgui_get_userdata(item) : 0;
 }
 
-// The F4 / Home hint says Connect or Disconnect for the selected network (updated every refresh, as before)
+// The F4 / Home hint says Connect or Disconnect for the selected network. Checked before every draw (so it follows the
+// selection) and every refresh (the connection can change meanwhile); a changed footer redraws the screen.
 static void choose_footer(gui_screen_t* screen) {
     wifi_list_t* state = screen->user_ctx;
+    state->connected   = update_connected(selected_index(screen->root));
 #if defined(GAMEPAD_UI)
     screen->footer_right = state->connected ? footer_right_disconnect : footer_right_connect;
 #else
@@ -119,8 +121,11 @@ static void choose_footer(gui_screen_t* screen) {
 }
 
 static void on_refresh(gui_screen_t* screen) {
-    wifi_list_t* state = screen->user_ctx;
-    state->connected   = update_connected(selected_index(screen->root));
+    choose_footer(screen);
+}
+
+static void on_before_draw(gui_screen_t* screen, bool full) {
+    (void)full;
     choose_footer(screen);
 }
 
@@ -266,8 +271,6 @@ static bool _menu_wifi(void) {
         gui_container_select(list, 0);
     }
     pgui_set_callback(list, on_accept);
-    state.connected = update_connected(selected_index(list));
-
     gui_screen_t screen = {
         .root         = list,
         .header       = ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi networks"}}),
@@ -281,9 +284,10 @@ static bool _menu_wifi(void) {
         .footer_right       = footer_right,
         .footer_right_count = 1,
 #endif
-        .on_input   = on_input,
-        .on_refresh = on_refresh,
-        .on_draw    = on_draw,
+        .on_input       = on_input,
+        .on_refresh     = on_refresh,
+        .on_before_draw = on_before_draw,
+        .on_draw        = on_draw,
         .user_ctx   = &state,
     };
     choose_footer(&screen);
