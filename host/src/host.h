@@ -54,6 +54,10 @@ void host_bsp_set_sd_card_present(bool present);
 bool host_usb_keyboard_supported(void);
 void host_usb_keyboard_set_connected(bool connected);
 
+// Plugins (fakes/fake_launcher.c): with CONFIG_ENABLE_LAUNCHERPLUGINS, three fake plugins are installed when on
+bool host_plugins_supported(void);
+void host_plugins_set_installed(bool installed);
+
 // ---- File system (compat/host_vfs.c) -------------------------------------------------------------------------------
 
 // Map the launcher's mount points to host folders. The internal FAT partition (/int) starts as a copy of

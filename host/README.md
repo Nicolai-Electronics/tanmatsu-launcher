@@ -49,6 +49,7 @@ wait 1000                       # let 1000 ms pass
 shot settings                   # screenshot, compared with settings.png
 sdcard on                       # insert (or remove: off) the SD card
 usbkeyboard on                  # connect (or disconnect: off) a USB keyboard; targets with USB host only
+plugins on                      # install three fake plugins (or none: off); targets with launcher plugins only
 ```
 
 The same scripts also run on a real device with `tools/gui_snapshots.py` (`make gui-snapshots`, see the

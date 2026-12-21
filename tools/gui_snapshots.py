@@ -136,6 +136,8 @@ def script_skip_reason(commands, device):
             return "inserts or removes the SD card, which can't be done remotely"
         if command == "usbkeyboard":
             return "connects or disconnects a USB keyboard, which can't be done remotely"
+        if command == "plugins":
+            return "installs fake plugins, which only exist in the PC build"
     return None
 
 
