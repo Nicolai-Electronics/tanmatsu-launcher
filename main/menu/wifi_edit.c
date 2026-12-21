@@ -303,6 +303,11 @@ static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const
         case BSP_INPUT_NAVIGATION_KEY_F4:
         case BSP_INPUT_NAVIGATION_KEY_START: {
             gui_screen_commit_text(screen);
+            if (edit->settings.ssid[0] == '\0') {
+                message_dialog(get_icon(ICON_ERROR), "Error", "Please enter the name (SSID) of the network",
+                               "Go back");
+                return GUI_SCREEN_INPUT_REDRAW;
+            }
             esp_err_t res = wifi_settings_set(edit->index, &edit->settings);
             if (res == ESP_OK) {
                 gui_screen_exit(screen, GUI_SCREEN_RESULT_SAVED);

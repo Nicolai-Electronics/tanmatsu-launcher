@@ -4,10 +4,12 @@
 #include "common/display.h"
 #include "common/theme.h"
 #include "freertos/idf_additions.h"
+#include "gui_elements.h"
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/menu_helpers.h"
+#include "menu/screen_run.h"
 #include "menu_wifi_info.h"
 #include "message_dialog.h"
 #include "pax_gfx.h"
@@ -35,65 +37,144 @@ static const char* get_current_connection_ssid(void) {
     return "";
 }
 
+// Whether we're connected to the network in this slot: there must be a connection, and both names must be set (when
+// not connected the current name is empty, which must not match a network without a name)
 static bool update_connected(uint8_t index) {
     bool            connected = false;
     wifi_settings_t settings  = {0};
     if (wifi_settings_get(index, &settings) == ESP_OK) {
-        connected = (strncmp(get_current_connection_ssid(), settings.ssid, 32) == 0);
+        char const* current = get_current_connection_ssid();
+        connected = current[0] != '\0' && settings.ssid[0] != '\0' && strncmp(current, settings.ssid, 32) == 0;
     }
     return connected;
 }
 
-static bool populate_menu_from_wifi_entries(menu_t* menu) {
-    bool empty = true;
-    for (uint32_t index = 0; index < WIFI_SETTINGS_MAX; index++) {
-        wifi_settings_t settings;
-        esp_err_t       res = wifi_settings_get(index, &settings);
-        if (res == ESP_OK) {
-            menu_insert_item(menu, (char*)settings.ssid, NULL, (void*)index, -1);
-            empty = false;
-        }
-    }
-    return !empty;
+// A network saved without a name (no longer possible, but it may be in storage) gets a visible row
+static char const* network_label(wifi_settings_t const* settings) {
+    return settings->ssid[0] != '\0' ? (char const*)settings->ssid : "(network without a name)";
 }
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons,
-                   bool loading, bool connected) {
-    if (!partial || icons) {
+typedef enum {
+    WIFI_LIST_SCAN = 1,
+    WIFI_LIST_ADD,
+    WIFI_LIST_CONNECT,
+    WIFI_LIST_REMOVE,
+    WIFI_LIST_INFO,
+} wifi_list_action_t;
+
 #if defined(GAMEPAD_UI)
-        gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_START " Scan"}};
-        gui_element_icontext_t footer_right[] = {
-            {NULL, MCH2022_SYM_A " Edit"},
-            {NULL, connected ? (MCH2022_SYM_HOME " Disconnect") : (MCH2022_SYM_HOME " Connect")}};
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi networks"}}), 1,
-                                     footer_left, sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
-                                     sizeof(footer_right) / sizeof(footer_right[0]));
+static gui_element_icontext_t footer_left[]             = {{NULL, MCH2022_SYM_START " Scan"}};
+static gui_element_icontext_t footer_right_connect[]    = {{NULL, MCH2022_SYM_A " Edit"},
+                                                           {NULL, MCH2022_SYM_HOME " Connect"}};
+static gui_element_icontext_t footer_right_disconnect[] = {{NULL, MCH2022_SYM_A " Edit"},
+                                                           {NULL, MCH2022_SYM_HOME " Disconnect"}};
 #else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi networks"}}), 1,
-            ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},
-                                        {get_icon(ICON_F1), "Back"},
-                                        {get_icon(ICON_F2), "Scan"},
-                                        {get_icon(ICON_F3), "Add manually"},
-                                        {get_icon(ICON_F4), connected ? "Disconnect" : "Connect"},
-                                        {get_icon(ICON_F5), "Remove"},
-                                        {get_icon(ICON_F6), "Info"}}),
-            7, ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit"}}), 1);
+static gui_element_icontext_t footer_left_connect[]    = {{NULL, "/"},           {NULL, "Back"},
+                                                          {NULL, "Scan"},        {NULL, "Add manually"},
+                                                          {NULL, "Connect"},     {NULL, "Remove"},
+                                                          {NULL, "Info"}};
+static gui_element_icontext_t footer_left_disconnect[] = {{NULL, "/"},           {NULL, "Back"},
+                                                          {NULL, "Scan"},        {NULL, "Add manually"},
+                                                          {NULL, "Disconnect"},  {NULL, "Remove"},
+                                                          {NULL, "Info"}};
+static gui_element_icontext_t footer_right[]           = {{NULL, "↑ / ↓ | ⏎ Edit"}};
 #endif
-    }
-    menu_render(buffer, menu, position, theme, partial);
-    if (menu_find_item(menu, 0) == NULL) {
-        if (loading) {
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, position.x0,
-                          position.y0 + 18 * 0, "Loading list of stored WiFi networks...");
-        } else {
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, position.x0,
-                          position.y0 + 18 * 0, "No WiFi networks stored");
+
+typedef struct {
+    pax_vec2_t position;
+    bool       connected;
+} wifi_list_t;
+
+// The stored networks: one row per settings slot in use, the slot index as userdata
+static void populate(pgui_elem_t* list) {
+    for (uint32_t index = 0; index < WIFI_SETTINGS_MAX; index++) {
+        wifi_settings_t settings;
+        if (wifi_settings_get(index, &settings) == ESP_OK) {
+            pgui_elem_t* item = gui_list_item_new(network_label(&settings), NULL);
+            if (item != NULL) {
+                pgui_set_userdata(item, (void*)index);
+                pgui_child_append(list, item);
+            }
         }
     }
-    display_blit_buffer(buffer);
+}
+
+static bool list_empty(pgui_elem_t* list) {
+    return pgui_child_get(list, 0) == NULL;
+}
+
+static uint8_t selected_index(pgui_elem_t* list) {
+    pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
+    return item != NULL ? (uint32_t)pgui_get_userdata(item) : 0;
+}
+
+// The F4 / Home hint says Connect or Disconnect for the selected network (updated every refresh, as before)
+static void choose_footer(gui_screen_t* screen) {
+    wifi_list_t* state = screen->user_ctx;
+#if defined(GAMEPAD_UI)
+    screen->footer_right = state->connected ? footer_right_disconnect : footer_right_connect;
+#else
+    screen->footer_left = state->connected ? footer_left_disconnect : footer_left_connect;
+#endif
+}
+
+static void on_refresh(gui_screen_t* screen) {
+    wifi_list_t* state = screen->user_ctx;
+    state->connected   = update_connected(selected_index(screen->root));
+    choose_footer(screen);
+}
+
+static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
+    wifi_list_t* state = screen->user_ctx;
+    if (full && list_empty(screen->root)) {
+        gui_theme_t* theme = get_theme();
+        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, state->position.x0,
+                      state->position.y0, "No WiFi networks stored");
+    }
+}
+
+// Return / A: edit the selected network, then show its (possibly new) name
+static void on_accept(pgui_elem_t* list) {
+    if (list_empty(list)) {
+        return;
+    }
+    menu_wifi_edit(display_get_buffer(), get_theme(), selected_index(list), false, NULL, 0);
+    for (ptrdiff_t i = 0; pgui_child_get(list, i) != NULL; i++) {
+        pgui_elem_t*    item     = pgui_child_get(list, i);
+        wifi_settings_t settings = {0};
+        if (wifi_settings_get((uint32_t)pgui_get_userdata(item), &settings) == ESP_OK) {
+            gui_item_set_label(item, network_label(&settings));
+        }
+    }
+}
+
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_F2:
+        case BSP_INPUT_NAVIGATION_KEY_START:
+            gui_screen_exit(screen, WIFI_LIST_SCAN);
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_F3:
+            gui_screen_exit(screen, WIFI_LIST_ADD);
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_F4:
+        case BSP_INPUT_NAVIGATION_KEY_HOME:
+            gui_screen_exit(screen, WIFI_LIST_CONNECT);
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_F5:
+        case BSP_INPUT_NAVIGATION_KEY_SELECT:
+            gui_screen_exit(screen, WIFI_LIST_REMOVE);
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_F6:
+        case BSP_INPUT_NAVIGATION_KEY_MENU:
+            gui_screen_exit(screen, WIFI_LIST_INFO);
+            return GUI_SCREEN_INPUT_HANDLED;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
 }
 
 static void add_manually(pax_buf_t* buffer, gui_theme_t* theme) {
@@ -105,136 +186,130 @@ static void add_manually(pax_buf_t* buffer, gui_theme_t* theme) {
     menu_wifi_edit(buffer, theme, index, true, "", 0);
 }
 
-static bool _menu_wifi(void) {
-    pax_buf_t*    buffer              = display_get_buffer();
-    gui_theme_t*  theme               = get_theme();
-    char          message_buffer[128] = {0};
-    QueueHandle_t input_event_queue   = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    render(buffer, theme, &menu, position, false, true, true, false);
-    populate_menu_from_wifi_entries(&menu);
-
-    bool prev_connected = false;
-    bool connected      = update_connected((uint32_t)menu_get_callback_args(&menu, menu_get_position(&menu)));
-    render(buffer, theme, &menu, position, false, true, false, connected);
-
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                                menu_free(&menu);
-                                return false;
-                            case BSP_INPUT_NAVIGATION_KEY_F2:
-                            case BSP_INPUT_NAVIGATION_KEY_START:
-                                menu_wifi_scan(buffer, theme);
-                                menu_free(&menu);
-                                return true;
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_F3:
-                                add_manually(buffer, theme);
-                                menu_free(&menu);
-                                return true;
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_F4:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME: {
-                                uint8_t index  = (uint32_t)menu_get_callback_args(&menu, menu_get_position(&menu));
-                                prev_connected = connected;
-                                connected      = update_connected(index);
-                                if (!connected) {
-                                    wifi_settings_t settings = {0};
-                                    if (wifi_settings_get(index, &settings) == ESP_OK) {
-                                        snprintf(message_buffer, sizeof(message_buffer),
-                                                 "Connecting to WiFi network %s...", settings.ssid);
-                                        busy_dialog(get_icon(ICON_WIFI), "WiFi", message_buffer, true);
-                                        if (wifi_connection_connect(index, 1) == ESP_OK) {
-                                            if (wifi_connection_await(1000)) {
-                                                message_dialog(get_icon(ICON_WIFI), "WiFi", "Connected successfully",
-                                                               "OK");
-                                            } else {
-                                                message_dialog(get_icon(ICON_ERROR), "WiFi",
-                                                               "Failed to connect to network", "OK");
-                                            }
-                                        }
-                                    } else {
-                                        message_dialog(get_icon(ICON_ERROR), "WiFi",
-                                                       "Please create or scan for a network first", "OK");
-                                    }
-                                } else {
-                                    wifi_connection_disconnect();
-                                    message_dialog(get_icon(ICON_WIFI), "WiFi", "Disconnected from WiFi network", "OK");
-                                }
-                                menu_free(&menu);
-                                return true;
-                                break;
-                            }
-                            case BSP_INPUT_NAVIGATION_KEY_F5:
-                            case BSP_INPUT_NAVIGATION_KEY_SELECT: {
-                                uint8_t index = (uint32_t)menu_get_callback_args(&menu, menu_get_position(&menu));
-                                wifi_settings_t settings = {0};
-                                if (wifi_settings_get(index, &settings) == ESP_OK) {
-                                    snprintf(message_buffer, sizeof(message_buffer),
-                                             "Do you really want to delete WiFi network %s?", settings.ssid);
-                                } else {
-                                    snprintf(message_buffer, sizeof(message_buffer),
-                                             "Do you really want to delete this network?");
-                                }
-                                message_dialog_return_type_t msg_ret =
-                                    adv_dialog_yes_no(get_icon(ICON_HELP), "Delete network", message_buffer);
-                                if (msg_ret == MSG_DIALOG_RETURN_OK) {
-                                    wifi_settings_erase(index);
-                                }
-                                menu_free(&menu);
-                                return true;
-                            }
-                            case BSP_INPUT_NAVIGATION_KEY_F6:
-                            case BSP_INPUT_NAVIGATION_KEY_MENU:
-                                menu_wifi_info();
-                                menu_free(&menu);
-                                return true;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, position, true, false, false, connected);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, position, true, false, false, connected);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                if (menu_find_item(&menu, 0) != NULL) {
-                                    uint8_t index = (uint32_t)menu_get_callback_args(&menu, menu_get_position(&menu));
-                                    menu_wifi_edit(buffer, theme, index, false, NULL, 0);
-                                    render(buffer, theme, &menu, position, false, false, false, connected);
-                                }
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
+static void connect_or_disconnect(uint8_t index) {
+    char message_buffer[128] = {0};
+    if (!update_connected(index)) {
+        wifi_settings_t settings = {0};
+        bool            stored   = wifi_settings_get(index, &settings) == ESP_OK;
+        if (stored && settings.ssid[0] == '\0') {
+            message_dialog(get_icon(ICON_ERROR), "WiFi", "This network has no name: edit it to add one, or remove it",
+                           "OK");
+        } else if (stored) {
+            snprintf(message_buffer, sizeof(message_buffer), "Connecting to WiFi network %s...", settings.ssid);
+            busy_dialog(get_icon(ICON_WIFI), "WiFi", message_buffer, true);
+            if (wifi_connection_connect(index, 1) == ESP_OK) {
+                if (wifi_connection_await(1000)) {
+                    message_dialog(get_icon(ICON_WIFI), "WiFi", "Connected successfully", "OK");
+                } else {
+                    message_dialog(get_icon(ICON_ERROR), "WiFi", "Failed to connect to network", "OK");
                 }
-                default:
-                    break;
             }
         } else {
-            prev_connected = connected;
-            uint8_t index  = (uint32_t)menu_get_callback_args(&menu, menu_get_position(&menu));
-            connected      = update_connected(index);
-            render(buffer, theme, &menu, position, (prev_connected != connected), true, false, connected);
+            message_dialog(get_icon(ICON_ERROR), "WiFi", "Please create or scan for a network first", "OK");
         }
+    } else {
+        wifi_connection_disconnect();
+        message_dialog(get_icon(ICON_WIFI), "WiFi", "Disconnected from WiFi network", "OK");
+    }
+}
+
+static void remove_network(uint8_t index) {
+    char            message_buffer[128] = {0};
+    wifi_settings_t settings            = {0};
+    if (wifi_settings_get(index, &settings) == ESP_OK) {
+        snprintf(message_buffer, sizeof(message_buffer), "Do you really want to delete WiFi network %s?",
+                 network_label(&settings));
+    } else {
+        snprintf(message_buffer, sizeof(message_buffer), "Do you really want to delete this network?");
+    }
+    if (adv_dialog_yes_no(get_icon(ICON_HELP), "Delete network", message_buffer) == MSG_DIALOG_RETURN_OK) {
+        wifi_settings_erase(index);
+    }
+}
+
+// The list, until the user leaves (false) or picks an action that reloads it afterwards (true)
+static bool _menu_wifi(void) {
+    pax_buf_t*   buffer = display_get_buffer();
+    gui_theme_t* theme  = get_theme();
+    wifi_list_t  state  = {.position = menu_calc_position(buffer, theme)};
+
+#if !defined(GAMEPAD_UI)
+    // The F-key icons can change with the theme: fill them in when the screen opens
+    gui_element_icontext_t* footers[] = {footer_left_connect, footer_left_disconnect};
+    icon_t const            icons[]   = {ICON_ESC, ICON_F1, ICON_F2, ICON_F3, ICON_F4, ICON_F5, ICON_F6};
+    for (size_t f = 0; f < 2; f++) {
+        for (size_t i = 0; i < 7; i++) {
+            footers[f][i].icon = get_icon(icons[i]);
+        }
+    }
+#endif
+
+    // As before: the screen first says it's loading, then shows the list
+    render_base_screen_statusbar(buffer, theme, true, true, true,
+                                 ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi networks"}}), 1,
+#if defined(GAMEPAD_UI)
+                                 footer_left, sizeof(footer_left) / sizeof(footer_left[0]), footer_right_connect,
+                                 sizeof(footer_right_connect) / sizeof(footer_right_connect[0]));
+#else
+                                 footer_left_connect, 7, footer_right, 1);
+#endif
+    pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, state.position.x0,
+                  state.position.y0, "Loading list of stored WiFi networks...");
+    display_blit_buffer(buffer);
+
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return false;
+    }
+    populate(list);
+    if (!list_empty(list)) {
+        gui_container_select(list, 0);
+    }
+    pgui_set_callback(list, on_accept);
+    state.connected = update_connected(selected_index(list));
+
+    gui_screen_t screen = {
+        .root         = list,
+        .header       = ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi networks"}}),
+        .header_count = 1,
+#if defined(GAMEPAD_UI)
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right_count = sizeof(footer_right_connect) / sizeof(footer_right_connect[0]),
+#else
+        .footer_left_count  = 7,
+        .footer_right       = footer_right,
+        .footer_right_count = 1,
+#endif
+        .on_input   = on_input,
+        .on_refresh = on_refresh,
+        .on_draw    = on_draw,
+        .user_ctx   = &state,
+    };
+    choose_footer(&screen);
+    int     action = gui_screen_run(&screen);
+    uint8_t index  = selected_index(list);
+    bool    empty  = list_empty(list);
+    pgui_delete_recursive(list);
+
+    switch (action) {
+        case WIFI_LIST_SCAN:
+            menu_wifi_scan(buffer, theme);
+            return true;
+        case WIFI_LIST_ADD:
+            add_manually(buffer, theme);
+            return true;
+        case WIFI_LIST_CONNECT:
+            connect_or_disconnect(empty ? 0 : index);
+            return true;
+        case WIFI_LIST_REMOVE:
+            remove_network(empty ? 0 : index);
+            return true;
+        case WIFI_LIST_INFO:
+            menu_wifi_info();
+            return true;
+        default:
+            return false;
     }
 }
 

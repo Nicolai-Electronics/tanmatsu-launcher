@@ -1,4 +1,5 @@
-# Wi-Fi network form: add a network manually, pick the security, save, reopen, exit without saving (keyboard)
+# Wi-Fi network form: add a network manually, pick the security, a name is required, save, reopen, exit without saving
+# (keyboard)
 devices tanmatsu hackaday2025
 key right
 key right
@@ -22,6 +23,13 @@ key return
 shot with_password
 key down
 shot password
+key f4
+shot empty_name_refused
+key esc
+shot back_in_form
+key up
+key up
+type Net
 key f4
 shot saved
 key return

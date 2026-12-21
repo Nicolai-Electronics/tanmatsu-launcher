@@ -1,15 +1,18 @@
 #include <string.h>
 #include "bsp/input.h"
 #include "common/display.h"
+#include "common/theme.h"
 #include "esp_check.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/idf_additions.h"
 #include "gui_element_footer.h"
+#include "gui_elements.h"
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/menu_helpers.h"
+#include "menu/screen_run.h"
 #include "message_dialog.h"
 #include "pax_gfx.h"
 #include "pax_matrix.h"
@@ -136,35 +139,66 @@ static esp_err_t scan_for_networks(pax_buf_t* buffer, gui_theme_t* theme, wifi_a
     return ESP_OK;
 }
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons,
-                   bool loading) {
-    if (!partial || icons) {
 #if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi network scan"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Add"}}), 1);
+static gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
+static gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Add"}};
 #else
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi network scan"}}), 1,
-                                     ((gui_element_icontext_t[]){
-                                         {get_icon(ICON_ESC), "/"},
-                                         {get_icon(ICON_F1), "Back"},
-                                     }),
-                                     2, ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Add network"}}), 1);
+static gui_element_icontext_t footer_left[]  = {{NULL, "/"}, {NULL, "Back"}};
+static gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ⏎ Add network"}};
 #endif
-    }
-    menu_render(buffer, menu, position, theme, partial);
-    if (menu_find_item(menu, 0) == NULL) {
-        if (loading) {
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, position.x0,
-                          position.y0 + 18 * 0, "Scanning for WiFi networks...");
-        } else {
-            pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, position.x0,
-                          position.y0 + 18 * 0, "No WiFi networks found");
-        }
-    }
+
+#define SCAN_RESULT_ADD_MANUALLY 1
+#define SCAN_RESULT_STORED       2
+
+typedef struct {
+    pax_vec2_t position;
+} scan_screen_t;
+
+static void draw_status(pax_buf_t* buffer, gui_theme_t* theme, pax_vec2_t position, char const* text) {
+    render_base_screen_statusbar(buffer, theme, true, true, true,
+                                 ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi network scan"}}), 1,
+                                 footer_left, sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
+                                 sizeof(footer_right) / sizeof(footer_right[0]));
+    pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, position.x0, position.y0,
+                  text);
     display_blit_buffer(buffer);
+}
+
+static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
+    scan_screen_t* state = screen->user_ctx;
+    if (full && pgui_child_get(screen->root, 0) == NULL) {
+        gui_theme_t* theme = get_theme();
+        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, state->position.x0,
+                      state->position.y0, "No WiFi networks found");
+    }
+}
+
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type == INPUT_EVENT_TYPE_NAVIGATION && event->args_navigation.state &&
+        (event->args_navigation.key == BSP_INPUT_NAVIGATION_KEY_F2 ||
+         event->args_navigation.key == BSP_INPUT_NAVIGATION_KEY_START)) {
+        gui_screen_exit(screen, SCAN_RESULT_ADD_MANUALLY);
+        return GUI_SCREEN_INPUT_HANDLED;
+    }
+    return GUI_SCREEN_INPUT_PASS;
+}
+
+// Return / A: add the selected network (the form starts with its name and security); leave once it's stored
+static void on_accept(pgui_elem_t* list) {
+    pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
+    if (item == NULL) {
+        return;
+    }
+    gui_screen_t* screen = pgui_get_userdata(list);
+    int           index  = wifi_settings_find_empty_slot();
+    if (index >= 0) {
+        wifi_ap_record_t* ap = pgui_get_userdata(item);
+        if (menu_wifi_edit(display_get_buffer(), get_theme(), index, true, (char*)ap->ssid, ap->authmode)) {
+            gui_screen_exit(screen, SCAN_RESULT_STORED);
+        }
+    } else {
+        message_dialog(get_icon(ICON_ERROR), "Error", "No empty slot, can not add another network", "Go back");
+    }
 }
 
 static void add_manually(pax_buf_t* buffer, gui_theme_t* theme) {
@@ -177,14 +211,12 @@ static void add_manually(pax_buf_t* buffer, gui_theme_t* theme) {
 }
 
 void menu_wifi_scan(pax_buf_t* buffer, gui_theme_t* theme) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    render(buffer, theme, &menu, position, false, true, true);
+#if !defined(GAMEPAD_UI)
+    footer_left[0].icon = get_icon(ICON_ESC);
+    footer_left[1].icon = get_icon(ICON_F1);
+#endif
+    scan_screen_t state = {.position = menu_calc_position(buffer, theme)};
+    draw_status(buffer, theme, state.position, "Scanning for WiFi networks...");
 
     wifi_ap_record_t* aps     = NULL;
     uint16_t          num_aps = 0;
@@ -197,106 +229,53 @@ void menu_wifi_scan(pax_buf_t* buffer, gui_theme_t* theme) {
         return;
     }
 
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        free(aps);
+        return;
+    }
+    // One row per network name (access points with the same name are one network)
     for (uint16_t i = 0; i < num_aps; i++) {
-        wifi_ap_record_t* ap = &aps[i];
-        char              label_buffer[128];
-        char              type[6] = "other";
-        char              bssid_str[18];
-        if (ap->phy_11a) snprintf(type, sizeof(type), "11a");
-        if (ap->phy_11ac) snprintf(type, sizeof(type), "11ac");
-        if (ap->phy_11ax) snprintf(type, sizeof(type), "11ax");
-        if (ap->phy_11b) snprintf(type, sizeof(type), "11b");
-        if (ap->phy_11g) snprintf(type, sizeof(type), "11g");
-        if (ap->phy_11n) snprintf(type, sizeof(type), "11n");
-        if (ap->phy_lr) snprintf(type, sizeof(type), "lr");
-        snprintf(bssid_str, 3 * 6, "%02X:%02X:%02X:%02X:%02X:%02X", ap->bssid[0], ap->bssid[1], ap->bssid[2],
-                 ap->bssid[3], ap->bssid[4], ap->bssid[5]);
-        snprintf(label_buffer, sizeof(label_buffer), "%s (%d dBm, %s network) [%s]", ap->ssid, ap->rssi, type,
-                 bssid_str);
-#if 0
-        menu_insert_item(&menu, label_buffer, NULL, (void*)ap, -1);
-#else
-        bool found = false;
-        for (size_t position = 0; position < menu_get_length(&menu); position++) {
-            const char* label = menu_get_label(&menu, position);
-            if (label == NULL) {
-                break;
-            }
-            if ((strlen(label) == strlen((char*)ap->ssid)) && (strncmp(label, (char*)ap->ssid, strlen(label)) == 0)) {
+        wifi_ap_record_t* ap    = &aps[i];
+        bool              found = false;
+        for (ptrdiff_t row = 0; pgui_child_get(list, row) != NULL; row++) {
+            if (strcmp(gui_item_get_label(pgui_child_get(list, row)), (char*)ap->ssid) == 0) {
                 found = true;
                 break;
             }
         }
         if (!found) {
-            menu_insert_item(&menu, (char*)ap->ssid, NULL, (void*)ap, -1);
+            pgui_elem_t* item = gui_list_item_new((char*)ap->ssid, NULL);
+            if (item != NULL) {
+                pgui_set_userdata(item, ap);
+                pgui_child_append(list, item);
+            }
         }
-#endif
+    }
+    if (pgui_child_get(list, 0) != NULL) {
+        gui_container_select(list, 0);
     }
 
-    // populate_menu_from_wifi_entries(&menu);
-    render(buffer, theme, &menu, position, false, true, false);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                menu_free(&menu);
-                                free(aps);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_F2:
-                            case BSP_INPUT_NAVIGATION_KEY_START:
-                                add_manually(buffer, theme);
-                                menu_free(&menu);
-                                free(aps);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, position, true, false, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, position, true, false, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                if (menu_find_item(&menu, 0) != NULL) {
-                                    int index = wifi_settings_find_empty_slot();
-                                    if (index >= 0) {
-                                        wifi_ap_record_t* ap =
-                                            (wifi_ap_record_t*)menu_get_callback_args(&menu, menu_get_position(&menu));
-                                        bool stored =
-                                            menu_wifi_edit(buffer, theme, index, true, (char*)ap->ssid, ap->authmode);
-                                        if (stored) {
-                                            menu_free(&menu);
-                                            free(aps);
-                                            return;
-                                        }
-                                    } else {
-                                        message_dialog(get_icon(ICON_ERROR), "Error",
-                                                       "No empty slot, can not add another network", "Go back");
-                                    }
-                                    render(buffer, theme, &menu, position, false, false, false);
-                                }
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(buffer, theme, &menu, position, true, true, false);
-        }
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi network scan"}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_right,
+        .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+        .home_is_back       = true,
+        .on_input           = on_input,
+        .on_draw            = on_draw,
+        .user_ctx           = &state,
+    };
+    pgui_set_userdata(list, &screen);
+    pgui_set_callback(list, on_accept);
+    int result = gui_screen_run(&screen);
+    pgui_delete_recursive(list);
+    free(aps);
+
+    if (result == SCAN_RESULT_ADD_MANUALLY) {
+        add_manually(buffer, theme);
     }
 }
