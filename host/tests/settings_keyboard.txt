@@ -1,0 +1,29 @@
+# Settings grid, and the tools and information list menus
+devices tanmatsu hackaday2025
+key right
+key right
+key right
+key return
+shot settings
+key down
+shot settings_second_row
+key esc
+shot home
+key f2
+shot tools
+key down
+key down
+shot tools_third_item
+key esc
+key f3
+shot information
+key return
+shot device_information
+key esc
+key down
+key return
+device-mask 400 48 400 384  # live voltages, currents and temperature
+shot power_information
+key esc
+key esc
+shot home_again

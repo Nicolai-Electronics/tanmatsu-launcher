@@ -7,7 +7,9 @@
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"
+#include "gui_elements.h"
 #include "menu/menu_helpers.h"
+#include "menu/screen_run.h"
 #include "menu/message_dialog.h"
 #include "pax_gfx.h"
 #include "pax_matrix.h"
@@ -45,89 +47,69 @@ static void set_timezone(uint32_t index) {
     timezone_apply_timezone(timezone);
 }
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons) {
-    if (!partial || icons) {
-#if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_GLOBE_LOCATION), "Timezone"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Set"}}), 1);
-#else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_GLOBE_LOCATION), "Timezone"}}), 1,
-            ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2,
-            ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Set timezone"}}), 1);
-#endif
+// Return / A: set the selected timezone and leave
+static void on_accept(pgui_elem_t* list) {
+    pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
+    if (item != NULL) {
+        set_timezone((uint32_t)pgui_get_userdata(item));
     }
-    menu_render(buffer, menu, position, theme, partial);
-    display_blit_buffer(buffer);
+    gui_screen_exit(pgui_get_userdata(list), 0);
+}
+
+// Left/Right jump five timezones
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    int steps = 0;
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_LEFT:
+            steps = -5;
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_RIGHT:
+            steps = 5;
+            break;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+    if (event->args_navigation.state) {
+        gui_container_move(screen->root, steps);
+    }
+    return GUI_SCREEN_INPUT_HANDLED;
 }
 
 void menu_clock_timezone(pax_buf_t* buffer, gui_theme_t* theme) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
+    (void)buffer;
+    (void)theme;
     menu_t menu = {0};
     menu_initialize(&menu);
     populate_menu_from_timezones(&menu);
-
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    render(buffer, theme, &menu, position, false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                menu_free(&menu);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, position, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, position, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_LEFT:
-                                for (int i = 0; i < 5; i++) {
-                                    menu_navigate_previous(&menu);
-                                }
-                                render(buffer, theme, &menu, position, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RIGHT:
-                                for (int i = 0; i < 5; i++) {
-                                    menu_navigate_next(&menu);
-                                }
-                                render(buffer, theme, &menu, position, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                void*    arg   = menu_get_callback_args(&menu, menu_get_position(&menu));
-                                uint32_t index = (uint32_t)arg;
-                                set_timezone(index);
-                                menu_free(&menu);
-                                return;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(buffer, theme, &menu, position, true, true);
-        }
+    pgui_elem_t* list = gui_menu_build(&menu, false);
+    menu_free(&menu);
+    if (list == NULL) {
+        return;
     }
+
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Set"}};
+#else
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ⏎ Set timezone"}};
+#endif
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_GLOBE_LOCATION), "Timezone"}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_right,
+        .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+        .home_is_back       = true,
+        .on_input           = on_input,
+    };
+    pgui_set_userdata(list, &screen);
+    pgui_set_callback(list, on_accept);
+    gui_screen_run(&screen);
+    pgui_delete_recursive(list);
 }

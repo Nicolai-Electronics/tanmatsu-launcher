@@ -1,0 +1,18 @@
+# Owner form: edit the nickname with the on-screen keyboard
+devices mch2022 kami
+key right
+key right
+key right
+key gamepad_a
+key gamepad_a
+shot owner
+key gamepad_a
+shot nickname_keyboard
+key right
+key right
+key down
+shot keyboard_moved
+key gamepad_a
+shot character_added
+key gamepad_b
+shot character_deleted

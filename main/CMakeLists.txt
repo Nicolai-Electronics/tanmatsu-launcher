@@ -44,6 +44,7 @@ idf_component_register(
 		# Menus
 		"menu/home.c"
 		"menu/menu_helpers.c"
+		"menu/screen_run.c"
 		"menu/settings.c"
 		"menu/information.c"
 		"menu/tools.c"

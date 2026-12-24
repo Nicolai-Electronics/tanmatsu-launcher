@@ -6,6 +6,8 @@
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/message_dialog.h"
+#include "menu/screen_run.h"
+#include "gui_elements.h"
 #include "pax_gfx.h"
 
 pax_vec2_t menu_calc_position(pax_buf_t* buffer, gui_theme_t* theme) {
@@ -25,98 +27,65 @@ typedef enum {
     MENU_RUN_MODE_GRID,
 } menu_run_mode_t;
 
+typedef struct {
+    gui_screen_t     screen;
+    menu_t*          menu;
+    menu_action_cb_t action_cb;
+    void*            user_ctx;
+} menu_run_ctx_t;
+
+// Actions may change the menu_t (e.g. the Theme screen moves its "X" with menu_set_value()): copy that to the items
+static void menu_run_sync_items(menu_run_ctx_t* ctx) {
+    for (size_t index = 0; index < menu_get_length(ctx->menu); index++) {
+        pgui_elem_t* item = pgui_child_get(ctx->screen.root, (ptrdiff_t)index);
+        if (item == NULL) break;
+        gui_item_set_value(item, menu_get_value(ctx->menu, index));
+        gui_item_set_right_text(item, menu_get_right_aligned_text(ctx->menu, index));
+    }
+}
+
+// Accept on the list or grid: run the action for the selected item; it may leave the menu
+static void menu_run_on_accept(pgui_elem_t* container) {
+    menu_run_ctx_t* ctx  = pgui_get_userdata(container);
+    pgui_elem_t*    item = pgui_child_get(container, pgui_get_selection(container));
+    if (ctx->action_cb && item != NULL) {
+        if (ctx->action_cb(pgui_get_userdata(item), ctx->user_ctx)) {
+            gui_screen_exit(&ctx->screen, 0);
+        } else {
+            menu_run_sync_items(ctx);
+        }
+    }
+}
+
 static void menu_run_internal(menu_t* menu, gui_element_icontext_t* header, size_t header_count,
                               gui_element_icontext_t* footer_left, size_t footer_left_count,
                               gui_element_icontext_t* footer_right, size_t footer_right_count,
                               menu_action_cb_t action_cb, void* user_ctx, bool home_is_back, menu_run_mode_t mode) {
-    pax_buf_t*   buffer   = display_get_buffer();
-    gui_theme_t* theme    = get_theme();
-    pax_vec2_t   position = menu_calc_position(buffer, theme);
-
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    bool do_full_render = true;
-    bool do_icons       = true;
-
-    while (1) {
-        if (do_full_render || do_icons) {
-            render_base_screen_statusbar(buffer, theme, do_full_render, do_full_render || do_icons, do_full_render,
-                                         header, header_count, footer_left, footer_left_count, footer_right,
-                                         footer_right_count);
-        }
-        if (mode == MENU_RUN_MODE_GRID) {
-            menu_render_grid(buffer, menu, position, theme, !do_full_render);
-        } else {
-            menu_render(buffer, menu, position, theme, !do_full_render);
-        }
-        display_blit_buffer(buffer);
-
-        do_full_render = false;
-        do_icons       = false;
-
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            if (event.type == INPUT_EVENT_TYPE_NAVIGATION && event.args_navigation.state) {
-                switch (event.args_navigation.key) {
-                    case BSP_INPUT_NAVIGATION_KEY_ESC:
-                    case BSP_INPUT_NAVIGATION_KEY_F1:
-                    case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                        menu_free(menu);
-                        return;
-                    case BSP_INPUT_NAVIGATION_KEY_HOME:
-                        if (home_is_back) {
-                            menu_free(menu);
-                            return;
-                        }
-                        break;
-                    case BSP_INPUT_NAVIGATION_KEY_UP:
-                        if (mode == MENU_RUN_MODE_GRID) {
-                            menu_navigate_previous_row(menu, theme);
-                        } else {
-                            menu_navigate_previous(menu);
-                        }
-                        break;
-                    case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                        if (mode == MENU_RUN_MODE_GRID) {
-                            menu_navigate_next_row(menu, theme);
-                        } else {
-                            menu_navigate_next(menu);
-                        }
-                        break;
-                    case BSP_INPUT_NAVIGATION_KEY_LEFT:
-                        if (mode == MENU_RUN_MODE_GRID) {
-                            menu_navigate_previous(menu);
-                        }
-                        break;
-                    case BSP_INPUT_NAVIGATION_KEY_RIGHT:
-                        if (mode == MENU_RUN_MODE_GRID) {
-                            menu_navigate_next(menu);
-                        }
-                        break;
-                    case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                    case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                    case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                        void* arg = menu_get_callback_args(menu, menu_get_position(menu));
-                        if (action_cb) {
-                            bool should_exit = action_cb(arg, user_ctx);
-                            if (should_exit) {
-                                menu_free(menu);
-                                return;
-                            }
-                        }
-                        do_full_render = true;
-                        do_icons       = true;
-                        break;
-                    }
-                    default:
-                        break;
-                }
-            }
-        } else {
-            do_icons = true;
-        }
+    menu_run_ctx_t ctx = {
+        .screen =
+            {
+                .root               = gui_menu_build(menu, mode == MENU_RUN_MODE_GRID),
+                .header             = header,
+                .header_count       = header_count,
+                .footer_left        = footer_left,
+                .footer_left_count  = footer_left_count,
+                .footer_right       = footer_right,
+                .footer_right_count = footer_right_count,
+                .home_is_back       = home_is_back,
+            },
+        .menu      = menu,
+        .action_cb = action_cb,
+        .user_ctx  = user_ctx,
+    };
+    if (ctx.screen.root == NULL) {
+        menu_free(menu);
+        return;
     }
+    pgui_set_userdata(ctx.screen.root, &ctx);
+    pgui_set_callback(ctx.screen.root, menu_run_on_accept);
+    gui_screen_run(&ctx.screen);
+    pgui_delete_recursive(ctx.screen.root);
+    menu_free(menu);
 }
 
 void menu_run_list(menu_t* menu, gui_element_icontext_t* header, size_t header_count,
@@ -131,4 +100,24 @@ void menu_run_grid(menu_t* menu, gui_element_icontext_t* header, size_t header_c
                    size_t footer_right_count, menu_action_cb_t action_cb, void* user_ctx, bool home_is_back) {
     menu_run_internal(menu, header, header_count, footer_left, footer_left_count, footer_right, footer_right_count,
                       action_cb, user_ctx, home_is_back, MENU_RUN_MODE_GRID);
+}
+
+void menu_run_text(pgui_elem_t* text, gui_element_icontext_t* header, size_t header_count,
+                   gui_element_icontext_t* footer_left, size_t footer_left_count, gui_element_icontext_t* footer_right,
+                   size_t footer_right_count, void (*on_refresh)(gui_screen_t* screen)) {
+    if (text == NULL) {
+        return;
+    }
+    gui_screen_t screen = {
+        .root               = text,
+        .header             = header,
+        .header_count       = header_count,
+        .footer_left        = footer_left,
+        .footer_left_count  = footer_left_count,
+        .footer_right       = footer_right,
+        .footer_right_count = footer_right_count,
+        .on_refresh         = on_refresh,
+    };
+    gui_screen_run(&screen);
+    pgui_delete(text);
 }

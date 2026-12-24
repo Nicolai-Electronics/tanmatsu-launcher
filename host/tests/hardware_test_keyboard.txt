@@ -1,0 +1,22 @@
+# Hardware test list: live values, toggles
+devices tanmatsu hackaday2025
+key f2
+key down
+key down
+key down
+key return
+shot hardware_test
+key down
+key down
+shot usb_power_selected
+key return
+shot usb_power_toggled
+key down
+key return
+shot backlight_toggled
+key up
+key up
+key up
+shot first_item
+key esc
+shot tools

@@ -1,0 +1,7 @@
+{
+    "name": "Blinky",
+    "description": "Blinks the LEDs",
+    "version": "0.1",
+    "icon": {"32x32": "icon32.png"},
+    "application": [{"type": "elf", "executable": "blinky.elf", "targets": ["Tanmatsu", "MCH2022", "Kami", "Supercon 2025 badge", "ESP32-P4 Function EV board"]}]
+}

@@ -1,0 +1,22 @@
+# Information list and its text screens, reached through Settings
+devices mch2022
+key menu
+key left
+key left
+key gamepad_a
+shot information
+key gamepad_a
+shot device_information
+key gamepad_b
+key down
+key gamepad_a
+shot power_information
+key gamepad_b
+key up
+key up
+key gamepad_a
+shot about
+key gamepad_b
+key gamepad_b
+key gamepad_b
+shot home

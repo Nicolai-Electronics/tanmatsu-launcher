@@ -9,8 +9,9 @@
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"
+#include "gui_elements.h"
 #include "menu/menu_helpers.h"
-#include "menu/textedit.h"
+#include "menu/screen_run.h"
 #include "message_dialog.h"
 #include "nvs_settings.h"
 #include "nvs_settings_helpers.h"
@@ -32,40 +33,25 @@ typedef enum {
     ACTION_DOWNLOAD_ICONS,
 } menu_repo_settings_action_t;
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons) {
-    if (!partial || icons) {
+static gui_element_icontext_t footer_edit_inline[] = {{NULL, "Type to edit | ⏎ Save | Esc Undo"}};
 #if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository settings"}}), 1,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_START " Reset"}}), 2,
-            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+static gui_element_icontext_t footer_edit[] = {{NULL, MCH2022_SYM_A " Edit"}};
 #else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository settings"}}), 1,
-            ((gui_element_icontext_t[]){
-                {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}, {get_icon(ICON_F4), "Reset defaults"}}),
-            3, ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit setting"}}), 1);
+static gui_element_icontext_t footer_edit[] = {{NULL, "↑ / ↓ | ⏎ Edit setting"}};
 #endif
-    }
 
-    menu_render(buffer, menu, position, theme, partial);
-    display_blit_buffer(buffer);
+static pgui_elem_t* find_row(pgui_elem_t* list, menu_repo_settings_action_t action) {
+    for (ptrdiff_t i = 0; pgui_child_get(list, i) != NULL; i++) {
+        pgui_elem_t* item = pgui_child_get(list, i);
+        if ((menu_repo_settings_action_t)pgui_get_userdata(item) == action) {
+            return item;
+        }
+    }
+    return NULL;
 }
 
-static void menu_populate(menu_t* menu) {
-    char server[REPO_SERVER_MAX_LEN]     = {0};
-    char base_uri[REPO_BASE_URI_MAX_LEN] = {0};
-
-    nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
-    nvs_settings_get_repo_base_uri(base_uri, sizeof(base_uri), DEFAULT_REPO_BASE_URI);
-
-    size_t previous_position = menu_get_position(menu);
-    while (menu_get_length(menu) > 0) {
-        menu_remove_item(menu, 0);
-    }
-
+// The toggles show the stored values; read again after every change
+static void update_toggles(pgui_elem_t* list) {
     uint8_t auto_cleanup = 0;
     appfs_settings_get_auto_cleanup(&auto_cleanup);
     uint8_t mismatch_reinstall = 0;
@@ -73,150 +59,150 @@ static void menu_populate(menu_t* menu) {
     uint8_t download_icons = DEFAULT_REPO_DOWNLOAD_ICONS;
     nvs_settings_get_u8(NVS_KEY_REPO_DOWNLOAD_ICONS, DEFAULT_REPO_DOWNLOAD_ICONS, &download_icons);
 
-    menu_insert_item_value(menu, "Server", server, NULL, (void*)ACTION_SERVER, -1);
-    menu_insert_item_value(menu, "Base URI", base_uri, NULL, (void*)ACTION_BASE_URI, -1);
-#if !defined(CONFIG_BSP_TARGET_MCH2022)
-    menu_insert_item_value(menu, "Download icons", download_icons ? "Enabled" : "Disabled", NULL,
-                           (void*)ACTION_DOWNLOAD_ICONS, -1);
-#endif
-    menu_insert_item_value(menu, "Auto-cleanup AppFS", auto_cleanup ? "Enabled" : "Disabled", NULL,
-                           (void*)ACTION_AUTO_CLEANUP, -1);
-    menu_insert_item_value(menu, "On AppFS mismatch auto-reinstall", mismatch_reinstall ? "Enabled" : "Disabled", NULL,
-                           (void*)ACTION_MISMATCH_REINSTALL, -1);
-
-    if (previous_position >= menu_get_length(menu)) {
-        previous_position = menu_get_length(menu) - 1;
+    pgui_elem_t* row = find_row(list, ACTION_DOWNLOAD_ICONS);
+    if (row != NULL) {
+        gui_item_set_check(row, GUI_CHECK_BOX, download_icons);
     }
-    menu_set_position(menu, previous_position);
+    gui_item_set_check(find_row(list, ACTION_AUTO_CLEANUP), GUI_CHECK_BOX, auto_cleanup);
+    gui_item_set_check(find_row(list, ACTION_MISMATCH_REINSTALL), GUI_CHECK_BOX, mismatch_reinstall);
 }
 
-static void edit_server(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu) {
-    char server[REPO_SERVER_MAX_LEN] = {0};
-    bool accepted                    = false;
-
-    nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
-    menu_textedit(buffer, theme, "Server", server, sizeof(server), false, &accepted);
-    if (accepted) {
-        nvs_settings_set_repo_server(server);
-        menu_populate(menu);
-    }
-}
-
-static void edit_base_uri(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu) {
+// The text fields show the stored values (after a reset)
+static void update_fields(pgui_elem_t* list) {
+    char server[REPO_SERVER_MAX_LEN]     = {0};
     char base_uri[REPO_BASE_URI_MAX_LEN] = {0};
-    bool accepted                        = false;
-
+    nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
     nvs_settings_get_repo_base_uri(base_uri, sizeof(base_uri), DEFAULT_REPO_BASE_URI);
-    menu_textedit(buffer, theme, "Base URI", base_uri, sizeof(base_uri), false, &accepted);
-    if (accepted) {
-        nvs_settings_set_repo_base_uri(base_uri);
-        menu_populate(menu);
-    }
+    gui_text_field_set_text(find_row(list, ACTION_SERVER), server);
+    gui_text_field_set_text(find_row(list, ACTION_BASE_URI), base_uri);
 }
 
-static void reset_defaults(menu_t* menu) {
+static void save_server(pgui_elem_t* field, char const* text) {
+    (void)field;
+    nvs_settings_set_repo_server(text);
+}
+
+static void save_base_uri(pgui_elem_t* field, char const* text) {
+    (void)field;
+    nvs_settings_set_repo_base_uri(text);
+}
+
+static void reset_defaults(pgui_elem_t* list) {
     nvs_settings_set_repo_server(DEFAULT_REPO_SERVER);
     nvs_settings_set_repo_base_uri(DEFAULT_REPO_BASE_URI);
     appfs_settings_set_auto_cleanup(DEFAULT_APPFS_AUTO_CLEANUP);
     appfs_settings_set_mismatch_reinstall(DEFAULT_APPFS_MISMATCH_REINSTALL);
     nvs_settings_set_u8(NVS_KEY_REPO_DOWNLOAD_ICONS, DEFAULT_REPO_DOWNLOAD_ICONS);
-    menu_populate(menu);
+    update_fields(list);
+    update_toggles(list);
+}
+
+// Return / A on a toggle row (the text fields handle their own)
+static void on_accept(pgui_elem_t* list) {
+    pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
+    if (item == NULL) {
+        return;
+    }
+    switch ((menu_repo_settings_action_t)pgui_get_userdata(item)) {
+        case ACTION_AUTO_CLEANUP: {
+            uint8_t current = 0;
+            appfs_settings_get_auto_cleanup(&current);
+            appfs_settings_set_auto_cleanup(current ? 0 : 1);
+            break;
+        }
+        case ACTION_MISMATCH_REINSTALL: {
+            uint8_t current = 0;
+            appfs_settings_get_mismatch_reinstall(&current);
+            appfs_settings_set_mismatch_reinstall(current ? 0 : 1);
+            break;
+        }
+        case ACTION_DOWNLOAD_ICONS: {
+            uint8_t current = DEFAULT_REPO_DOWNLOAD_ICONS;
+            nvs_settings_get_u8(NVS_KEY_REPO_DOWNLOAD_ICONS, DEFAULT_REPO_DOWNLOAD_ICONS, &current);
+            nvs_settings_set_u8(NVS_KEY_REPO_DOWNLOAD_ICONS, current ? 0 : 1);
+            break;
+        }
+        default:
+            break;
+    }
+    update_toggles(list);
+}
+
+// F4 / Start: reset defaults
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_F4:
+        case BSP_INPUT_NAVIGATION_KEY_START:
+            reset_defaults(screen->root);
+            return GUI_SCREEN_INPUT_REDRAW;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+}
+
+// The footer hint depends on the selected row: a text field edited in place has its own
+static void choose_footer(gui_screen_t* screen, bool full) {
+    (void)full;
+    bool text = gui_text_field_selected(screen->root) != NULL;
+    screen->footer_right = text && gui_text_field_get_inline() ? footer_edit_inline : footer_edit;
+}
+
+static void add_toggle(pgui_elem_t* list, char const* label, menu_repo_settings_action_t action) {
+    pgui_elem_t* item = gui_list_item_new(label, NULL);
+    if (item != NULL) {
+        pgui_set_userdata(item, (void*)action);
+        gui_item_set_value(item, "");
+        pgui_child_append(list, item);
+    }
+}
+
+static void add_field(pgui_elem_t* list, char const* label, size_t size, gui_text_field_commit_t save,
+                      menu_repo_settings_action_t action) {
+    pgui_elem_t* field = gui_text_field_new(label, label, "", size - 1, save);
+    if (field != NULL) {
+        pgui_set_userdata(field, (void*)action);
+        pgui_child_append(list, field);
+    }
 }
 
 void menu_settings_repository(void) {
-    pax_buf_t*    buffer            = display_get_buffer();
-    gui_theme_t*  theme             = get_theme();
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    menu_populate(&menu);
-
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    render(buffer, theme, &menu, position, false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                menu_free(&menu);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, position, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, position, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_F4:
-                            case BSP_INPUT_NAVIGATION_KEY_START:
-                                reset_defaults(&menu);
-                                render(buffer, theme, &menu, position, false, true);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                menu_repo_settings_action_t action =
-                                    (menu_repo_settings_action_t)menu_get_callback_args(&menu,
-                                                                                        menu_get_position(&menu));
-                                switch (action) {
-                                    case ACTION_SERVER:
-                                        edit_server(buffer, theme, &menu);
-                                        break;
-                                    case ACTION_BASE_URI:
-                                        edit_base_uri(buffer, theme, &menu);
-                                        break;
-                                    case ACTION_AUTO_CLEANUP: {
-                                        uint8_t current = 0;
-                                        appfs_settings_get_auto_cleanup(&current);
-                                        current = current ? 0 : 1;
-                                        appfs_settings_set_auto_cleanup(current);
-                                        menu_populate(&menu);
-                                        break;
-                                    }
-                                    case ACTION_MISMATCH_REINSTALL: {
-                                        uint8_t current = 0;
-                                        appfs_settings_get_mismatch_reinstall(&current);
-                                        current = current ? 0 : 1;
-                                        appfs_settings_set_mismatch_reinstall(current);
-                                        menu_populate(&menu);
-                                        break;
-                                    }
-                                    case ACTION_DOWNLOAD_ICONS: {
-                                        uint8_t current = DEFAULT_REPO_DOWNLOAD_ICONS;
-                                        nvs_settings_get_u8(NVS_KEY_REPO_DOWNLOAD_ICONS, DEFAULT_REPO_DOWNLOAD_ICONS,
-                                                            &current);
-                                        current = current ? 0 : 1;
-                                        nvs_settings_set_u8(NVS_KEY_REPO_DOWNLOAD_ICONS, current);
-                                        menu_populate(&menu);
-                                        break;
-                                    }
-                                    default:
-                                        break;
-                                }
-                                render(buffer, theme, &menu, position, false, true);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(buffer, theme, &menu, position, true, true);
-        }
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return;
     }
+    add_field(list, "Server", REPO_SERVER_MAX_LEN, save_server, ACTION_SERVER);
+    add_field(list, "Base URI", REPO_BASE_URI_MAX_LEN, save_base_uri, ACTION_BASE_URI);
+#if !defined(CONFIG_BSP_TARGET_MCH2022)
+    add_toggle(list, "Download icons", ACTION_DOWNLOAD_ICONS);
+#endif
+    add_toggle(list, "Auto-cleanup AppFS", ACTION_AUTO_CLEANUP);
+    add_toggle(list, "On AppFS mismatch auto-reinstall", ACTION_MISMATCH_REINSTALL);
+    update_fields(list);
+    update_toggles(list);
+    gui_container_select(list, 0);
+    pgui_set_callback(list, on_accept);
+
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[] = {{NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_START " Reset"}};
+#else
+    gui_element_icontext_t footer_left[] = {
+        {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}, {get_icon(ICON_F4), "Reset defaults"}};
+#endif
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository settings"}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_edit,
+        .footer_right_count = 1,
+        .home_is_back       = true,
+        .on_input           = on_input,
+        .on_before_draw     = choose_footer,
+    };
+    gui_screen_run(&screen);
+    pgui_delete_recursive(list);
 }

@@ -22,9 +22,9 @@ typedef struct {
     bool                 pressed;
     bool                 was_pressed;
     bool                 changed;
-} key_t;
+} keyboard_test_key_t;
 
-key_t keys[] = {
+keyboard_test_key_t keys[] = {
     {.name = "ESC", .scancode = BSP_INPUT_SCANCODE_ESC, .pressed = false, .was_pressed = false, .changed = true},
     {.name = "F1", .scancode = BSP_INPUT_SCANCODE_F1, .pressed = false, .was_pressed = false, .changed = true},
     {.name = "F2", .scancode = BSP_INPUT_SCANCODE_F2, .pressed = false, .was_pressed = false, .changed = true},

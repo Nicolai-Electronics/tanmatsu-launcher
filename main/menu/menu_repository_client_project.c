@@ -20,6 +20,7 @@
 #include "menu/message_dialog.h"
 #include "nvs_settings.h"
 #include "pax_fonts.h"
+#include "pax_gfx.h"
 #include "pax_text.h"
 #include "pax_types.h"
 #include "repository_client.h"
