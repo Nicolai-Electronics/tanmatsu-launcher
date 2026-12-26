@@ -74,7 +74,7 @@ const char* authmode_to_string(wifi_auth_mode_t authmode) {
         case WIFI_AUTH_WAPI_PSK:
             return "WAPI (PSK)";
         case WIFI_AUTH_OWE:
-            return "OWE";
+            return "Opportunistic Wireless Encryption";
         case WIFI_AUTH_WPA3_ENT_192:
             return "WPA3 (ENT-192)";
         case WIFI_AUTH_DPP:
@@ -375,7 +375,7 @@ bool menu_wifi_edit(pax_buf_t* buffer, gui_theme_t* theme, uint8_t index, bool n
     menu_insert_item(&menu_authmode, "WPA3 (PSK)", NULL, (void*)WIFI_AUTH_WPA3_PSK, -1);
     menu_insert_item(&menu_authmode, "WPA2/WPA3 (PSK)", NULL, (void*)WIFI_AUTH_WPA2_WPA3_PSK, -1);
     menu_insert_item(&menu_authmode, "WAPI (PSK)", NULL, (void*)WIFI_AUTH_WAPI_PSK, -1);
-    menu_insert_item(&menu_authmode, "OWE", NULL, (void*)WIFI_AUTH_OWE, -1);
+    menu_insert_item(&menu_authmode, "Opportunistic Wireless Encryption", NULL, (void*)WIFI_AUTH_OWE, -1);
     menu_insert_item(&menu_authmode, "WPA3 (ENT-192)", NULL, (void*)WIFI_AUTH_WPA3_ENT_192, -1);
     menu_insert_item(&menu_authmode, "DPP", NULL, (void*)WIFI_AUTH_DPP, -1);
     menu_insert_item(&menu_authmode, "WPA3 (enterprise)", NULL, (void*)WIFI_AUTH_WPA3_ENTERPRISE, -1);
