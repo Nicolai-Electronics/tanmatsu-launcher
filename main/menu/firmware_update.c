@@ -19,7 +19,7 @@
 #elif defined(CONFIG_BSP_TARGET_KAMI)
 #define OTA_BASE_URL "https://selfsigned.ota.tanmatsu.cloud/kami-"
 #elif defined(CONFIG_BSP_TARGET_ESP32_P4_FUNCTION_EV_BOARD)
-#define OTA_BASE_URL "https://selfsigned.ota.tanmatsu.cloud/p4-function-ev-board-"
+#define OTA_BASE_URL "https://selfsigned.ota.tanmatsu.cloud/esp32-p4-function-ev-board-"
 #elif defined(CONFIG_BSP_TARGET_ESP32_S31_KORVO_1)
 #define OTA_BASE_URL "https://selfsigned.ota.tanmatsu.cloud/esp32-s31-korvo-1-"
 #elif defined(CONFIG_BSP_TARGET_MCH2022)
