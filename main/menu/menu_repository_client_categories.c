@@ -98,15 +98,16 @@ void menu_repository_client_categories(void) {
 
     if (!wifi_stack_get_initialized()) {
         ESP_LOGE(TAG, "WiFi stack not initialized");
-        message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", "WiFi stack not initialized", "Quit");
+        message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
+                       "WiFi stack not initialized", "Quit");
         return;
     }
 
     if (!wifi_connection_is_connected()) {
         if (wifi_connect_try_all() != ESP_OK) {
             ESP_LOGE(TAG, "Not connected to WiFi");
-            message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", "Failed to connect to WiFi network",
-                           "Quit");
+            message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
+                           "Failed to connect to WiFi network", "Quit");
             return;
         }
     }
@@ -121,7 +122,7 @@ void menu_repository_client_categories(void) {
         ESP_LOGE(TAG, "Failed to load categories (result=%d)", result);
         char msg[192];
         repository_describe_load_failure(msg, sizeof(msg), "categories", result);
-        message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", msg, "Quit");
+        message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"), msg, "Quit");
         return;
     }
 

@@ -41,7 +41,8 @@ typedef struct {
 
 static wifi_edit_t* edit = NULL;  // The form being shown (one at a time)
 
-static gui_element_icontext_t footer_edit_inline[] = {{NULL, "Type to edit | ⏎ Save | Esc Undo"}};
+static gui_element_icontext_t footer_edit_inline[] = {
+    {NULL, FOOTER_TEXT("Type to edit | ⏎ Save | Esc Undo", "⏎ Save | Esc Undo")}};
 #if defined(GAMEPAD_UI)
 static gui_element_icontext_t footer_edit[] = {{NULL, MCH2022_SYM_A " Edit"}};
 #else
@@ -367,8 +368,9 @@ bool menu_wifi_edit(pax_buf_t* buffer, gui_theme_t* theme, uint8_t index, bool n
 #if defined(GAMEPAD_UI)
     gui_element_icontext_t footer_left[] = {{NULL, MCH2022_SYM_B " Exit"}, {NULL, MCH2022_SYM_START " Save"}};
 #else
-    gui_element_icontext_t footer_left[] = {
-        {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Exit without saving"}, {get_icon(ICON_F4), "Save and exit"}};
+    gui_element_icontext_t footer_left[] = {{get_icon(ICON_ESC), "/"},
+                                            {get_icon(ICON_F1), FOOTER_TEXT("Exit without saving", "Exit")},
+                                            {get_icon(ICON_F4), FOOTER_TEXT("Save and exit", "Save")}};
 #endif
     gui_screen_t screen = {
         .root                 = list,

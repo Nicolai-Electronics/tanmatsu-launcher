@@ -979,8 +979,13 @@ static void text_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_the
     }
     text_data_t* data = pgui_get_custom_data(elem);
     float        y    = 0;
+    // Only whole lines above the footer
+    float bottom = pax_buf_get_height(gfx) - current_theme->footer.height - current_theme->footer.vertical_margin * 2;
     for (size_t index = 0; index < data->count; index++) {
         text_line_t const* line = &data->lines[index];
+        if (pos.y + y + line->style.size > bottom) {
+            break;
+        }
         if (line->text[0] != '\0') {
             pax_col_t color = line->style.color != 0 ? line->style.color : current_theme->palette.color_foreground;
             pax_draw_text(gfx, color, line->style.font, line->style.size, pos.x, pos.y + y, line->text);

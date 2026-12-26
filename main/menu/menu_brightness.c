@@ -201,7 +201,8 @@ void menu_settings_brightness(void) {
     gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
 #else
     gui_element_icontext_t footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
-    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ← / → Change brightness | ⏎ Select"}};
+    gui_element_icontext_t footer_right[] = {
+        {NULL, FOOTER_TEXT("↑ / ↓ | ← / → Change brightness | ⏎ Select", "← / → Change | ⏎ Select")}};
 #endif
     gui_screen_t screen = {
         .root               = list,

@@ -45,7 +45,8 @@ static void execute_action(pgui_elem_t* list, menu_home_action_t action) {
                 gui_item_set_value(pgui_child_get(list, 0), "PASS");
             } else {
                 gui_item_set_value(pgui_child_get(list, 0), "FAIL");
-                message_dialog(get_icon(ICON_ERROR), "Keyboard: stuck keys test", result_buffer, "OK");
+                message_dialog(get_icon(ICON_ERROR), HEADER_TITLE("Keyboard: stuck keys test", "Stuck keys test"),
+                               result_buffer, "OK");
             }
             break;
         }

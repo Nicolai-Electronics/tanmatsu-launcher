@@ -68,15 +68,21 @@ static gui_element_icontext_t footer_right_connect[]    = {{NULL, MCH2022_SYM_A 
 static gui_element_icontext_t footer_right_disconnect[] = {{NULL, MCH2022_SYM_A " Edit"},
                                                            {NULL, MCH2022_SYM_HOME " Disconnect"}};
 #else
-static gui_element_icontext_t footer_left_connect[]    = {{NULL, "/"},           {NULL, "Back"},
-                                                          {NULL, "Scan"},        {NULL, "Add manually"},
-                                                          {NULL, "Connect"},     {NULL, "Remove"},
+static gui_element_icontext_t footer_left_connect[]    = {{NULL, "/"},
+                                                          {NULL, "Back"},
+                                                          {NULL, "Scan"},
+                                                          {NULL, FOOTER_TEXT("Add manually", "Add")},
+                                                          {NULL, FOOTER_TEXT("Connect", "Conn")},
+                                                          {NULL, FOOTER_TEXT("Remove", "Del")},
                                                           {NULL, "Info"}};
-static gui_element_icontext_t footer_left_disconnect[] = {{NULL, "/"},           {NULL, "Back"},
-                                                          {NULL, "Scan"},        {NULL, "Add manually"},
-                                                          {NULL, "Disconnect"},  {NULL, "Remove"},
+static gui_element_icontext_t footer_left_disconnect[] = {{NULL, "/"},
+                                                          {NULL, "Back"},
+                                                          {NULL, "Scan"},
+                                                          {NULL, FOOTER_TEXT("Add manually", "Add")},
+                                                          {NULL, FOOTER_TEXT("Disconnect", "Disc")},
+                                                          {NULL, FOOTER_TEXT("Remove", "Del")},
                                                           {NULL, "Info"}};
-static gui_element_icontext_t footer_right[]           = {{NULL, "↑ / ↓ | ⏎ Edit"}};
+static gui_element_icontext_t footer_right[]           = {{NULL, FOOTER_TEXT("↑ / ↓ | ⏎ Edit", "")}};
 #endif
 
 typedef struct {
@@ -240,10 +246,11 @@ static bool _menu_wifi(void) {
 #if !defined(GAMEPAD_UI)
     // The F-key icons can change with the theme: fill them in when the screen opens
     gui_element_icontext_t* footers[] = {footer_left_connect, footer_left_disconnect};
-    icon_t const            icons[]   = {ICON_ESC, ICON_F1, ICON_F2, ICON_F3, ICON_F4, ICON_F5, ICON_F6};
+    icon_t const            icons[]   = {ICON_F1, ICON_F2, ICON_F3, ICON_F4, ICON_F5, ICON_F6};
     for (size_t f = 0; f < 2; f++) {
-        for (size_t i = 0; i < 7; i++) {
-            footers[f][i].icon = get_icon(icons[i]);
+        footers[f][0] = (gui_element_icontext_t)FOOTER_ESC_ITEM;
+        for (size_t i = 1; i < 7; i++) {
+            footers[f][i].icon = get_icon(icons[i - 1]);
         }
     }
 #endif

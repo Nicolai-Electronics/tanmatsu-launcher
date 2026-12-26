@@ -67,7 +67,9 @@ static gui_element_icontext_t battery_indicator(bsp_power_battery_information_t*
     }
 #endif
 
-    snprintf(percentage_buffer, sizeof(percentage_buffer), "%3u%%", (uint8_t)information->remaining_percentage);
+    if (HEADER_ICON_TEXT) {
+        snprintf(percentage_buffer, sizeof(percentage_buffer), "%3u%%", (uint8_t)information->remaining_percentage);
+    }
     if (information->remaining_percentage >= 98) {
         return (gui_element_icontext_t){get_icon(ICON_BATTERY_FULL), percentage_buffer};
     }
@@ -118,7 +120,7 @@ static gui_element_icontext_t wifi_indicator(void) {
         case BSP_POWER_RADIO_STATE_APPLICATION:
         default:
             if (radio_initialized && esp_wifi_get_mode(&mode) == ESP_OK) {
-                bool show_text = pax_buf_get_width(display_get_buffer()) > 400;
+                bool show_text = HEADER_ICON_TEXT && pax_buf_get_width(display_get_buffer()) > 400;
                 if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
                     if (wifi_connection_is_connected() && esp_wifi_sta_get_ap_info(&connected_ap) == ESP_OK) {
                         pax_buf_t* icon = get_icon(ICON_WIFI_0_BAR);

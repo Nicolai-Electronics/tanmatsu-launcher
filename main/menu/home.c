@@ -387,10 +387,10 @@ void menu_home(void) {
     gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
 #else
     gui_element_icontext_t footer_left[]  = {{get_icon(ICON_F2), "Tools"},
-                                             {get_icon(ICON_F3), "Information"},
+                                             {get_icon(ICON_F3), FOOTER_TEXT("Information", "Info")},
                                              {get_icon(ICON_F5), "Settings"},
-                                             {get_icon(ICON_F6), "USB mode"}};
-    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ / ← / → | ⏎ Select"}};
+                                             {get_icon(ICON_F6), FOOTER_TEXT("USB mode", "USB")}};
+    gui_element_icontext_t footer_right[] = {{NULL, FOOTER_TEXT("↑ / ↓ / ← / → | ⏎ Select", "⏎ Select")}};
 #endif
 
 #if defined(CONFIG_BSP_TARGET_KAMI)

@@ -64,7 +64,9 @@ static void render(void) {
     render_base_screen_statusbar(
         buffer, theme, true, true, true, ((gui_element_icontext_t[]){{get_icon(ICON_BUG_REPORT), "LED test"}}), 1,
         ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2,
-        ((gui_element_icontext_t[]){{NULL, "1-4 Color | ← / → Single LED | ⏎ All LEDs"}}), 1);
+        ((gui_element_icontext_t[]){
+            {NULL, FOOTER_TEXT("1-4 Color | ← / → Single LED | ⏎ All LEDs", "1-4 Color | ⏎ All LEDs")}}),
+        1);
 
     char text_buffer[64];
     int  line = 0;

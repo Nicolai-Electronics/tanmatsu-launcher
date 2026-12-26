@@ -32,11 +32,12 @@ typedef enum {
     ACTION_DOWNLOAD_ICONS,
 } menu_repo_settings_action_t;
 
-static gui_element_icontext_t footer_edit_inline[] = {{NULL, "Type to edit | ⏎ Save | Esc Undo"}};
+static gui_element_icontext_t footer_edit_inline[] = {
+    {NULL, FOOTER_TEXT("Type to edit | ⏎ Save | Esc Undo", "⏎ Save | Esc Undo")}};
 #if defined(GAMEPAD_UI)
 static gui_element_icontext_t footer_edit[] = {{NULL, MCH2022_SYM_A " Edit"}};
 #else
-static gui_element_icontext_t footer_edit[] = {{NULL, "↑ / ↓ | ⏎ Edit setting"}};
+static gui_element_icontext_t footer_edit[] = {{NULL, FOOTER_TEXT("↑ / ↓ | ⏎ Edit setting", "⏎ Edit setting")}};
 #endif
 
 static pgui_elem_t* find_row(pgui_elem_t* list, menu_repo_settings_action_t action) {
@@ -187,8 +188,9 @@ void menu_settings_repository(void) {
 #if defined(GAMEPAD_UI)
     gui_element_icontext_t footer_left[] = {{NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_START " Reset"}};
 #else
-    gui_element_icontext_t footer_left[] = {
-        {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}, {get_icon(ICON_F4), "Reset defaults"}};
+    gui_element_icontext_t footer_left[] = {{get_icon(ICON_ESC), "/"},
+                                            {get_icon(ICON_F1), "Back"},
+                                            {get_icon(ICON_F4), FOOTER_TEXT("Reset defaults", "Reset")}};
 #endif
     gui_screen_t screen = {
         .root               = list,

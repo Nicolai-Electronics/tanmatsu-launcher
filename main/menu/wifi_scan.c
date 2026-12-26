@@ -94,8 +94,8 @@ static esp_err_t scan_for_networks(pax_buf_t* buffer, gui_theme_t* theme, wifi_a
 
         printf("Found %u APs\r\n", num_ap);
         if (num_ap == 0) {
-            message_dialog(get_icon(ICON_ERROR), "No access points found", "No access points found, please scan again.",
-                           "OK");
+            message_dialog(get_icon(ICON_ERROR), HEADER_TITLE("No access points found", "No networks found"),
+                           "No access points found, please scan again.", "OK");
             return ESP_OK;
         }
 
@@ -131,7 +131,7 @@ static esp_err_t scan_for_networks(pax_buf_t* buffer, gui_theme_t* theme, wifi_a
                        "OK");
         return ESP_ERR_NOT_SUPPORTED;
     } else {
-        message_dialog(get_icon(ICON_ERROR), "WiFi stack not initialized",
+        message_dialog(get_icon(ICON_ERROR), HEADER_TITLE("WiFi stack not initialized", "WiFi not initialized"),
                        "The WiFi stack is not initialized. Please try again later.", "OK");
         return ESP_ERR_NOT_FOUND;
     }

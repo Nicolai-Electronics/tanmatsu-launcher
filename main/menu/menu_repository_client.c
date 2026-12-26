@@ -589,7 +589,7 @@ static void build_footer(list_screen_t* state, int slot, install_status_t status
         (gui_element_icontext_t){get_icon(ICON_F2), current_view_mode == VIEW_MODE_APPS ? "Plugins" : "Apps"};
 #endif
     if (is_installed) {
-        left[count++] = (gui_element_icontext_t){get_icon(ICON_F5), "Remove"};
+        left[count++] = (gui_element_icontext_t){get_icon(ICON_F5), FOOTER_TEXT("Remove", "Del")};
     }
     if (has_updates) {
         left[count++] = (gui_element_icontext_t){get_icon(ICON_F6), "Update all"};
@@ -605,7 +605,8 @@ static void build_footer(list_screen_t* state, int slot, install_status_t status
             action_text = "⏎ Install";
             break;
     }
-    snprintf(state->footer_right_text[slot], sizeof(state->footer_right_text[slot]), "↑ / ↓ | %s", action_text);
+    snprintf(state->footer_right_text[slot], sizeof(state->footer_right_text[slot]), FOOTER_TEXT("↑ / ↓ | %s", "%s"),
+             action_text);
 #endif
     state->footer_left_count[slot] = count;
     state->footer_right[slot][0]   = (gui_element_icontext_t){NULL, state->footer_right_text[slot]};
@@ -795,15 +796,16 @@ void menu_repository_client(char* category) {
 
     if (!wifi_stack_get_initialized()) {
         ESP_LOGE(TAG, "WiFi stack not initialized");
-        message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", "WiFi stack not initialized", "Quit");
+        message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
+                       "WiFi stack not initialized", "Quit");
         return;
     }
 
     if (!wifi_connection_is_connected()) {
         if (wifi_connect_try_all() != ESP_OK) {
             ESP_LOGE(TAG, "Not connected to WiFi");
-            message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", "Failed to connect to WiFi network",
-                           "Quit");
+            message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
+                           "Failed to connect to WiFi network", "Quit");
             return;
         }
     }
@@ -818,7 +820,7 @@ void menu_repository_client(char* category) {
         ESP_LOGE(TAG, "Failed to load projects (result=%d)", result);
         char msg[192];
         repository_describe_load_failure(msg, sizeof(msg), "projects", result);
-        message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", msg, "Quit");
+        message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"), msg, "Quit");
         return;
     }
 

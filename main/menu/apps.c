@@ -345,14 +345,16 @@ static void build_footer(apps_screen_t* state, int slot, app_t* app) {
     } else {
         snprintf(right, sizeof(state->footer_right_text[slot]), "AppFS: %u%% | %s", used, "⏎ Start app");
     }
-    state->footer_right[slot][0] = (gui_element_icontext_t){NULL, right};
+    // Next to all F-keys there is no room for it on small displays
+    char* shown                  = footer_type == APP_MENU_FOOTER_TYPE_UNAVAILABLE ? right : FOOTER_TEXT(right, "");
+    state->footer_right[slot][0] = (gui_element_icontext_t){NULL, shown};
 
     gui_element_icontext_t* left = state->footer_left[slot];
-    left[0]                      = (gui_element_icontext_t){get_icon(ICON_ESC), "/"};
+    left[0]                      = (gui_element_icontext_t)FOOTER_ESC_ITEM;
     left[1]                      = (gui_element_icontext_t){get_icon(ICON_F1), "Back"};
-    left[2]                      = (gui_element_icontext_t){get_icon(ICON_F2), "Details"};
-    left[3]                      = (gui_element_icontext_t){get_icon(ICON_F3), "Favorite"};
-    left[4]                      = (gui_element_icontext_t){get_icon(ICON_F5), "Remove"};
+    left[2]                      = (gui_element_icontext_t){get_icon(ICON_F2), FOOTER_TEXT("Details", "Info")};
+    left[3]                      = (gui_element_icontext_t){get_icon(ICON_F3), FOOTER_TEXT("Favorite", "Fav.")};
+    left[4]                      = (gui_element_icontext_t){get_icon(ICON_F5), FOOTER_TEXT("Remove", "Del")};
     left[5]                      = (gui_element_icontext_t){NULL, ""};
     size_t count                 = 5;
     switch (footer_type) {
@@ -377,7 +379,7 @@ static void build_footer(apps_screen_t* state, int slot, app_t* app) {
     if (app == NULL) {
         left[3] = (gui_element_icontext_t){NULL, ""};
     } else if (app->favorite) {
-        left[3].text = "Unfavorite";
+        left[3].text = FOOTER_TEXT("Unfavorite", "Unfav.");
     }
     state->footer_left_count[slot] = count;
 }

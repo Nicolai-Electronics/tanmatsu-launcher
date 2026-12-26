@@ -33,41 +33,41 @@
 #define FOOTER_LEFT_CACHE_MOVE   FOOTER_LEFT_CACHE
 #define FOOTER_LEFT_UNCACHE_MOVE FOOTER_LEFT_UNCACHE
 #else
-#define FOOTER_LEFT_CACHE_MOVE                                       \
-    ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},           \
-                                {get_icon(ICON_F1), "Back"},         \
-                                {get_icon(ICON_F2), "Start"},        \
-                                {get_icon(ICON_F3), "Move"},         \
-                                {get_icon(ICON_F4), "Cache"},        \
-                                {get_icon(ICON_F5), "Delete App"}}), \
+#define FOOTER_LEFT_CACHE_MOVE                                                           \
+    ((gui_element_icontext_t[]){FOOTER_ESC_ITEM,                                         \
+                                {get_icon(ICON_F1), "Back"},                             \
+                                {get_icon(ICON_F2), "Start"},                            \
+                                {get_icon(ICON_F3), "Move"},                             \
+                                {get_icon(ICON_F4), "Cache"},                            \
+                                {get_icon(ICON_F5), FOOTER_TEXT("Delete App", "Del")}}), \
         6
-#define FOOTER_LEFT_UNCACHE_MOVE                                     \
-    ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},           \
-                                {get_icon(ICON_F1), "Back"},         \
-                                {get_icon(ICON_F2), "Start"},        \
-                                {get_icon(ICON_F3), "Move"},         \
-                                {get_icon(ICON_F4), "Uncache"},      \
-                                {get_icon(ICON_F5), "Delete App"}}), \
+#define FOOTER_LEFT_UNCACHE_MOVE                                                         \
+    ((gui_element_icontext_t[]){FOOTER_ESC_ITEM,                                         \
+                                {get_icon(ICON_F1), "Back"},                             \
+                                {get_icon(ICON_F2), "Start"},                            \
+                                {get_icon(ICON_F3), "Move"},                             \
+                                {get_icon(ICON_F4), "Uncache"},                          \
+                                {get_icon(ICON_F5), FOOTER_TEXT("Delete App", "Del")}}), \
         6
-#define FOOTER_LEFT_CACHE                                            \
-    ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},           \
-                                {get_icon(ICON_F1), "Back"},         \
-                                {get_icon(ICON_F2), "Start"},        \
-                                {get_icon(ICON_F4), "Cache"},        \
-                                {get_icon(ICON_F5), "Delete App"}}), \
+#define FOOTER_LEFT_CACHE                                                                \
+    ((gui_element_icontext_t[]){FOOTER_ESC_ITEM,                                         \
+                                {get_icon(ICON_F1), "Back"},                             \
+                                {get_icon(ICON_F2), "Start"},                            \
+                                {get_icon(ICON_F4), "Cache"},                            \
+                                {get_icon(ICON_F5), FOOTER_TEXT("Delete App", "Del")}}), \
         5
-#define FOOTER_LEFT_UNCACHE                                          \
-    ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},           \
-                                {get_icon(ICON_F1), "Back"},         \
-                                {get_icon(ICON_F2), "Start"},        \
-                                {get_icon(ICON_F4), "Uncache"},      \
-                                {get_icon(ICON_F5), "Delete App"}}), \
+#define FOOTER_LEFT_UNCACHE                                                              \
+    ((gui_element_icontext_t[]){FOOTER_ESC_ITEM,                                         \
+                                {get_icon(ICON_F1), "Back"},                             \
+                                {get_icon(ICON_F2), "Start"},                            \
+                                {get_icon(ICON_F4), "Uncache"},                          \
+                                {get_icon(ICON_F5), FOOTER_TEXT("Delete App", "Del")}}), \
         5
-#define FOOTER_LEFT_PLAIN                                            \
-    ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},           \
-                                {get_icon(ICON_F1), "Back"},         \
-                                {get_icon(ICON_F2), "Start"},        \
-                                {get_icon(ICON_F5), "Delete App"}}), \
+#define FOOTER_LEFT_PLAIN                                                                \
+    ((gui_element_icontext_t[]){FOOTER_ESC_ITEM,                                         \
+                                {get_icon(ICON_F1), "Back"},                             \
+                                {get_icon(ICON_F2), "Start"},                            \
+                                {get_icon(ICON_F5), FOOTER_TEXT("Delete App", "Del")}}), \
         4
 #endif
 #define TEXT_FONT    pax_font_sky_mono
@@ -286,7 +286,7 @@ bool menu_app_inspect(pax_buf_t* buffer, gui_theme_t* theme, app_t* app) {
     }
 
     char title[256];
-    snprintf(title, sizeof(title), "App Info: %s", app->name);
+    snprintf(title, sizeof(title), HEADER_TITLE("App Info: %s", "%s"), app->name);
 
     pgui_elem_t* text = gui_text_new(TEXT_FONT, TEXT_SIZE, TEXT_SIZE + 2);
     if (text == NULL) {
