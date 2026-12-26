@@ -386,12 +386,14 @@ void gui_container_select(pgui_elem_t* container, size_t index) {
     pgui_enable_flags(container, PGUI_FLAG_DIRTY);  // The container draws its items (see container_draw())
 }
 
+// Called on every append: one pass over the children, so building a long list (the timezones) stays fast
 static void container_child_changed(pgui_elem_t* container) {
-    for (size_t index = 0; index < child_count(container); index++) {
-        item_data_t* item = pgui_get_custom_data(pgui_child_get(container, (ptrdiff_t)index));
+    pgui_elem_t* child;
+    for (ptrdiff_t index = 0; (child = pgui_child_get(container, index)) != NULL; index++) {
+        item_data_t* item = pgui_get_custom_data(child);
         if (item != NULL) item->container = container;
     }
-    if (pgui_get_selection(container) < 0 && child_count(container) > 0) {
+    if (pgui_get_selection(container) < 0 && pgui_child_get(container, 0) != NULL) {
         gui_container_select(container, 0);
     }
 }
