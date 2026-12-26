@@ -42,7 +42,9 @@ static uint8_t   public_key[65]    = {0};
 
 static int draw_line_font(pax_buf_t* buffer, gui_theme_t* theme, pax_font_t const* font, pax_vec2_t position, int line,
                           char const* text) {
-    pax_draw_text(buffer, theme->palette.color_foreground, font, 16, position.x0, position.y0 + 18 * line, text);
+    // A whole multiple of the font's own size (Sky Mono: 9 px, drawn at 18)
+    float size = font->default_size < 12 ? font->default_size * 2 : font->default_size;
+    pax_draw_text(buffer, theme->palette.color_foreground, font, size, position.x0, position.y0 + 18 * line, text);
     return line + 1;
 }
 

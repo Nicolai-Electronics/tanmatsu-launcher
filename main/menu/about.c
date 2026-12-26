@@ -13,7 +13,8 @@
 
 void menu_about(void) {
     gui_theme_t* theme = get_theme();
-    pgui_elem_t* text  = gui_text_new(theme->footer.text_font, 16, 18);
+    pgui_elem_t* text  = gui_text_new(theme->footer.text_font, theme->footer.text_font->default_size,
+                                      theme->footer.text_font->default_size + 2);
     if (text != NULL) {
         gui_text_add_line(text, "Tanmatsu launcher firmware");
         gui_text_add_line(text, "Copyright Nicolai Electronics 2025");

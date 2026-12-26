@@ -153,7 +153,8 @@ static void resolve_constraints(cJSON* project, install_constraints_t* out) {
     out->sd_required_warning = out->external_only && !out->sd_present;
 }
 
-#define DETAILS_FONT_SIZE 16  // Font size and line pitch of the project's details
+// Font size and line pitch of the project's details: the menu font at its own size
+#define DETAILS_FONT_SIZE ((int)get_theme()->menu.text_font->default_size)
 
 typedef struct {
     cJSON*                       project;

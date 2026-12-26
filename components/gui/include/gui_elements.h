@@ -106,3 +106,8 @@ void         gui_text_add_blank(pgui_elem_t* text);  // An empty line (a gap)
 void         gui_text_set_style(pgui_elem_t* text, pax_font_t const* font, float size, float line_height);
 void         gui_text_set_color(pgui_elem_t* text, pax_col_t color);
 size_t       gui_text_line_count(pgui_elem_t* text);
+
+// Draws text into an area, wrapped at spaces to its width (and at newlines), as far as whole rows fit. Returns the
+// height used.
+float gui_draw_text_wrapped(pax_buf_t* buffer, pax_col_t color, pax_font_t const* font, float size, float line_height,
+                            pax_vec2_t area, char const* text);

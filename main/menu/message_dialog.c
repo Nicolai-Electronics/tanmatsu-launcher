@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "gui_element_icontext.h"
+#include "gui_elements.h"
 #include "gui_element_progressbar.h"
 #include "gui_screen.h"
 #include "gui_style.h"
@@ -212,8 +213,9 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, pax_vec2_t position, p
                                      0);
     }
     if (!partial) {
-        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, position.x0,
-                      position.y0 + 18 * 0, message);
+        float size = theme->footer.text_font->default_size;
+        gui_draw_text_wrapped(buffer, theme->palette.color_foreground, theme->footer.text_font, size, size,
+                              position, message);
     }
     display_blit_buffer(buffer);
 }
@@ -365,7 +367,7 @@ void busy_dialog(pax_buf_t* icon, const char* title, const char* message, bool h
     render_base_screen_statusbar(buffer, theme, true, header, true, ((gui_element_icontext_t[]){{icon, (char*)title}}),
                                  1, NULL, 0, NULL, 0);
 
-    pax_center_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 24,
+    pax_center_text(buffer, theme->palette.color_foreground, theme->menu.text_font, theme->menu.text_font->default_size,
                     pax_buf_get_width(buffer) / 2.0f, (pax_buf_get_height(buffer) - 24) / 2.0f, message);
 
     display_blit_buffer(buffer);
@@ -382,7 +384,7 @@ void progress_dialog(pax_buf_t* icon, const char* title, const char* message, ui
     render_base_screen_statusbar(buffer, theme, true, header, true, ((gui_element_icontext_t[]){{icon, (char*)title}}),
                                  1, NULL, 0, NULL, 0);
 
-    pax_center_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 24,
+    pax_center_text(buffer, theme->palette.color_foreground, theme->menu.text_font, theme->menu.text_font->default_size,
                     pax_buf_get_width(buffer) / 2.0f, (pax_buf_get_height(buffer) - 24) / 2.0f, message);
 
     gui_progressbar_draw(buffer, theme, 20,

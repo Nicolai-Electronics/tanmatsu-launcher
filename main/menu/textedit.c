@@ -1,3 +1,4 @@
+#include <math.h>
 #include "bsp/input.h"
 #include "common/display.h"
 #include "freertos/FreeRTOS.h"
@@ -31,12 +32,23 @@ void menu_textedit(pax_buf_t* buffer, gui_theme_t* theme, const char* title, cha
     ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
     render(buffer, theme, false, true, title);
 
-    gui_osk_ctx_t kb_ctx = {0};
-    float         w      = 260;
-    float         h      = 180;
-    float         x      = (pax_buf_get_width(buffer) - w) / 2;
-    float         y      = (pax_buf_get_height(buffer) - h) / 2;
-    gui_osk_edit_init(&kb_ctx, buffer, x, y, w, h, title, "", text, size);
+    // The keyboard window between the header and footer; where it has to be smaller than usual (kami) it leaves out
+    // its title bar and hint line (the header shows the title)
+    gui_osk_ctx_t kb_ctx    = {0};
+    float         top       = theme->header.height + theme->header.vertical_margin * 2;
+    float         available = pax_buf_get_height(buffer) - top - theme->footer.height - theme->footer.vertical_margin * 2;
+    float         w         = fminf(260, pax_buf_get_width(buffer));
+    float         h         = fminf(180, available);
+    float         x         = (pax_buf_get_width(buffer) - w) / 2;
+    float         y         = h < 180 ? top + (available - h) / 2 : (pax_buf_get_height(buffer) - h) / 2;
+    gui_osk_edit_init(&kb_ctx, buffer, x, y, w, h, h < 180 ? NULL : title, h < 180 ? NULL : "", text, size);
+#if defined(CONFIG_BSP_TARGET_KAMI)
+    // The keyboard's own blues don't exist on the e-paper: the theme's black, white and red (palette indices there)
+    kb_ctx.text_col     = theme->palette.color_foreground;
+    kb_ctx.bg_col       = theme->palette.color_background;
+    kb_ctx.sel_col      = theme->menu.palette.color_highlight_primary;
+    kb_ctx.sel_text_col = theme->palette.color_background;
+#endif
     gui_osk_edit_loop(&kb_ctx, buffer, NULL);
     display_blit_buffer(buffer);
 

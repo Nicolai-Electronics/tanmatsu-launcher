@@ -101,6 +101,9 @@ static void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme
         float y  = current_position_y;
         float w  = floorf(width / 2);
         float h  = theme->menu.list_entry_height;
+        if (xv + w > pax_buf_get_width(pax_buffer)) {
+            w = pax_buf_get_width(pax_buffer) - xv;  // The value's box reaches 1 px past the row: keep it on screen
+        }
         pax_simple_rect(pax_buffer, theme->menu.palette.color_background, xl, y, w, h);
         pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font, theme->menu.text_height,
                       xl + horizontal_padding + icon_width, y + text_offset, item->label);
@@ -964,12 +967,117 @@ typedef struct {
 } text_line_t;
 
 typedef struct {
+    size_t line;    // Index in lines
+    size_t start;   // Offset of the row's text in the line
+    size_t length;  // Bytes of the line on this row
+} text_row_t;
+
+typedef struct {
     text_style_t initial;  // From gui_text_new(); gui_text_clear() goes back to it
     text_style_t current;  // For the lines added next
     text_line_t* lines;
     size_t       count;
     size_t       capacity;
+    // Rows: the lines as drawn, a line that is too wide wraps onto more rows
+    text_row_t* rows;
+    size_t      row_count;
+    size_t      row_capacity;
+    size_t      first;    // First row shown: the text scrolls with Up/Down when it doesn't fit
+    size_t      visible;  // Rows shown by the last draw
 } text_data_t;
+
+static void text_add_row(text_data_t* data, size_t line, size_t start, size_t length) {
+    if (data->row_count == data->row_capacity) {
+        size_t      capacity = data->row_capacity ? data->row_capacity * 2 : 32;
+        text_row_t* rows     = realloc(data->rows, capacity * sizeof(text_row_t));
+        if (rows == NULL) {
+            return;
+        }
+        data->rows         = rows;
+        data->row_capacity = capacity;
+    }
+    data->rows[data->row_count++] = (text_row_t){.line = line, .start = start, .length = length};
+}
+
+// Width of `length` bytes of `text`
+static float text_piece_width(pax_font_t const* font, float size, char* text, size_t length) {
+    char  saved  = text[length];
+    text[length] = '\0';
+    float width  = pax_text_size(font, size, text).x;
+    text[length] = saved;
+    return width;
+}
+
+// Bytes of `text` (`length` long, no newlines) on a row of at most `width` pixels: up to a space where possible, else
+// as many characters as fit (at least one)
+static size_t text_row_length(pax_font_t const* font, float size, char* text, size_t length, float width) {
+    if (text_piece_width(font, size, text, length) <= width) {
+        return length;
+    }
+    size_t end = 0;
+    for (size_t i = 1; i < length; i++) {
+        if (text[i] == ' ') {
+            if (text_piece_width(font, size, text, i) > width) break;
+            end = i;
+        }
+    }
+    if (end == 0) {
+        end = 1;
+        while (end < length && text_piece_width(font, size, text, end + 1) <= width) end++;
+    }
+    return end;
+}
+
+// Splits a line into rows of at most `width` pixels
+static void text_wrap_line(text_data_t* data, size_t index, float width, float scale) {
+    text_line_t* line   = &data->lines[index];
+    size_t       length = strlen(line->text);
+    size_t       start  = 0;
+    if (length == 0) {
+        text_add_row(data, index, 0, 0);
+        return;
+    }
+    while (start < length) {
+        size_t row = text_row_length(line->style.font, line->style.size * scale, line->text + start, length - start, width);
+        text_add_row(data, index, start, row);
+        start += row;
+        while (start < length && line->text[start] == ' ') start++;
+    }
+}
+
+float gui_draw_text_wrapped(pax_buf_t* buffer, pax_col_t color, pax_font_t const* font, float size, float line_height,
+                            pax_vec2_t area, char const* text) {
+    char* copy = strdup(text);
+    if (copy == NULL) {
+        return 0;
+    }
+    float y    = area.y0;
+    char* line = copy;
+    while (line != NULL && y + size <= area.y1) {
+        char* next = strchr(line, '\n');
+        if (next != NULL) {
+            *next++ = '\0';
+        }
+        size_t length = strlen(line);
+        if (length > 0 && line[length - 1] == '\r') {
+            line[--length] = '\0';
+        }
+        size_t start = 0;
+        do {
+            size_t row = length > 0 ? text_row_length(font, size, line + start, length - start, area.x1 - area.x0) : 0;
+            char   saved           = line[start + row];
+            line[start + row]      = '\0';
+            pax_draw_text(buffer, color, font, size, area.x0, y, line + start);
+            line[start + row]      = saved;
+            y                     += line_height;
+            start                 += row;
+            while (start < length && line[start] == ' ') start++;
+        } while (start < length && y + size <= area.y1);
+        line = next;
+    }
+    free(copy);
+    return y - area.y0;
+}
 
 static void text_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme, uint32_t flags) {
     (void)theme;
@@ -978,20 +1086,95 @@ static void text_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgui_the
         return;
     }
     text_data_t* data = pgui_get_custom_data(elem);
-    float        y    = 0;
-    // Only whole lines above the footer
+    pax_vec2i    size = pgui_get_size(elem);
+    // Only whole rows above the footer
     float bottom = pax_buf_get_height(gfx) - current_theme->footer.height - current_theme->footer.vertical_margin * 2;
-    for (size_t index = 0; index < data->count; index++) {
+
+    // Lines may run into the right margin, up to the display's edge (as the information screens always did)
+    float width = pax_buf_get_width(gfx) - pos.x;
+
+    // Text drawn at a whole multiple of its font's size (Sky Mono at 18 px) is drawn at the font's own size when a line
+    // is too wide for the display at the larger size
+    bool can_shrink = true;
+    bool too_wide   = false;
+    for (size_t index = 0; index < data->count && can_shrink; index++) {
         text_line_t const* line = &data->lines[index];
-        if (pos.y + y + line->style.size > bottom) {
+        if (line->text[0] == '\0') {
+            continue;
+        }
+        can_shrink = line->style.size >= line->style.font->default_size * 2;
+        too_wide   = too_wide || pax_text_size(line->style.font, line->style.size, line->text).x > width;
+    }
+    float scale = can_shrink && too_wide ? 0.5f : 1.0f;
+
+    // Wrap the lines to the width, and again next to a scrollbar if not all rows fit
+    bool   scrollbar = false;
+    size_t fits      = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        data->row_count = 0;
+        for (size_t index = 0; index < data->count; index++) {
+            text_wrap_line(data, index, scrollbar ? size.x - LIST_SCROLLBAR_SPACE : width, scale);
+        }
+        if (data->first >= data->row_count) {
+            data->first = data->row_count > 0 ? data->row_count - 1 : 0;
+        }
+        fits    = 0;
+        float y = 0;
+        for (size_t index = data->first; index < data->row_count; index++) {
+            text_style_t const* style = &data->lines[data->rows[index].line].style;
+            if (pos.y + y + style->size * scale > bottom) {
+                break;
+            }
+            y += style->line_height * scale;
+            fits++;
+        }
+        if (scrollbar || (data->first == 0 && fits == data->row_count)) {
             break;
         }
-        if (line->text[0] != '\0') {
-            pax_col_t color = line->style.color != 0 ? line->style.color : current_theme->palette.color_foreground;
-            pax_draw_text(gfx, color, line->style.font, line->style.size, pos.x, pos.y + y, line->text);
-        }
-        y += line->style.line_height;
+        scrollbar = true;
     }
+
+    if (scrollbar) {
+        pax_vec2_t position = {pos.x, pos.y, pos.x + size.x, bottom};
+        draw_scrollbar(gfx, position, data->first, fits, data->row_count);
+    }
+    float y = 0;
+    for (size_t index = data->first; index < data->first + fits; index++) {
+        text_row_t const* row  = &data->rows[index];
+        text_line_t*      line = &data->lines[row->line];
+        if (row->length > 0) {
+            pax_col_t color = line->style.color != 0 ? line->style.color : current_theme->palette.color_foreground;
+            char*     end   = line->text + row->start + row->length;
+            char      saved = *end;
+            *end            = '\0';
+            pax_draw_text(gfx, color, line->style.font, line->style.size * scale, pos.x, pos.y + y,
+                          line->text + row->start);
+            *end = saved;
+        }
+        y += line->style.line_height * scale;
+    }
+    data->visible = fits;
+}
+
+static pgui_resp_t text_event(pax_vec2i gfx_size, pax_vec2i pos, pgui_elem_t* elem, pgui_theme_t const* theme,
+                              uint32_t flags, pgui_event_t event) {
+    (void)gfx_size;
+    (void)pos;
+    (void)theme;
+    (void)flags;
+    text_data_t* data = pgui_get_custom_data(elem);
+    if (event.type == PGUI_EVENT_TYPE_RELEASE) {
+        return PGUI_RESP_IGNORED;
+    }
+    if (event.input == PGUI_INPUT_UP && data->first > 0) {
+        data->first--;
+        return PGUI_RESP_CAPTURED_DIRTY;
+    }
+    if (event.input == PGUI_INPUT_DOWN && data->first + data->visible < data->row_count) {
+        data->first++;
+        return PGUI_RESP_CAPTURED_DIRTY;
+    }
+    return PGUI_RESP_IGNORED;
 }
 
 static void text_delete(pgui_elem_t* elem) {
@@ -1000,6 +1183,9 @@ static void text_delete(pgui_elem_t* elem) {
     free(data->lines);
     data->lines    = NULL;
     data->capacity = 0;
+    free(data->rows);
+    data->rows         = NULL;
+    data->row_capacity = 0;
 }
 
 pgui_elem_t* gui_text_new(pax_font_t const* font, float size, float line_height) {
@@ -1007,6 +1193,7 @@ pgui_elem_t* gui_text_new(pax_font_t const* font, float size, float line_height)
         type_text = pgui_type_create("gui_text", PGUI_TYPE_ID_CUSTOM, sizeof(text_data_t));
         pgui_type_set_clip(type_text, no_clip);
         pgui_type_set_draw(type_text, text_draw);
+        pgui_type_set_event(type_text, text_event);
         pgui_type_set_del(type_text, text_delete);
     }
     pgui_elem_t* elem = pgui_new_custom(type_text);

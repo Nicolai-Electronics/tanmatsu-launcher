@@ -232,12 +232,15 @@ static void draw_settings(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
     char                  text_buffer[80];
     if (state->zone != NULL) {
         snprintf(text_buffer, sizeof(text_buffer), "Timezone: %s", state->zone->name);
-        pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
+        pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font,
+                      theme->menu.text_font->default_size, position.x0,
                       time_box.y + time_box.h + theme->menu.vertical_padding + 40, text_buffer);
     }
     snprintf(text_buffer, sizeof(text_buffer), "NTP: %s", state->ntp ? "Enabled" : "Disabled");
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 16, position.x0,
-                  time_box.y + time_box.h + theme->menu.vertical_padding * 2 + 16 + 40, text_buffer);
+    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, theme->menu.text_font->default_size,
+                  position.x0,
+                  time_box.y + time_box.h + theme->menu.vertical_padding * 2 + theme->menu.text_font->default_size + 40,
+                  text_buffer);
 }
 
 static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {

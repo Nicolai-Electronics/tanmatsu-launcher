@@ -7217,9 +7217,84 @@ const pax_bmpv_t chakrapetchmedium_r100_dims[] = {
         .index          = 64,
     },
 };
+// Button symbols for the gamepad targets (from pax Saira Regular, which has them at 14 px)
+const uint8_t chakrapetchmedium_r101[] = {
+    244, 255, 255, 255, 255, 255, 111, 0,   189, 1,   164, 0,   192, 248, 255, 1,   46,  165, 166, 164, 234, 248, 255,
+    2,   31,  255, 191, 248, 255, 248, 255, 3,   31,  255, 191, 248, 255, 248, 255, 3,   31,  255, 191, 248, 255, 248,
+    255, 3,   47,  0,   185, 0,   240, 248, 255, 3,   255, 6,   144, 164, 250, 248, 255, 3,   255, 255, 135, 248, 255,
+    248, 255, 3,   255, 255, 139, 248, 255, 248, 255, 3,   255, 255, 135, 248, 255, 248, 255, 3,   174, 170, 145, 164,
+    234, 164, 234, 2,   45,  0,   180, 0,   192, 0,   192, 1,   244, 255, 255, 255, 255, 255, 111, 0};
+const size_t     chakrapetchmedium_r101_len    = sizeof(chakrapetchmedium_r101) / sizeof(uint8_t);
+const pax_bmpv_t chakrapetchmedium_r101_dims[] = {
+    {
+        .draw_x         = 2,
+        .draw_y         = 0,
+        .draw_w         = 29,
+        .draw_h         = 14,
+        .measured_width = 33,
+        .index          = 0,
+    },
+};
+const uint8_t chakrapetchmedium_r102[] = {
+    252, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 15,  47,  254, 211, 27,  0,   189, 240, 255, 31,
+    13,  0,   60,  47,  254, 211, 67,  106, 176, 208, 255, 11,  77,  170, 62,  47,  254, 211, 226, 255, 162,
+    192, 255, 7,   141, 255, 63,  47,  254, 211, 241, 255, 163, 132, 255, 19,  141, 255, 63,  47,  254, 210,
+    241, 255, 163, 24,  255, 49,  141, 255, 63,  47,  0,   208, 241, 255, 147, 40,  254, 52,  13,  0,   63,
+    47,  169, 210, 241, 255, 147, 56,  124, 60,  77,  170, 63,  47,  254, 211, 241, 255, 163, 184, 56,  61,
+    141, 255, 63,  47,  254, 211, 241, 255, 163, 248, 36,  62,  141, 255, 63,  47,  254, 211, 226, 255, 162,
+    248, 65,  63,  141, 255, 63,  47,  254, 211, 67,  106, 176, 248, 131, 63,  77,  170, 62,  47,  254, 211,
+    27,  0,   185, 248, 199, 63,  13,  0,   60,  252, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 15};
+const size_t     chakrapetchmedium_r102_len    = sizeof(chakrapetchmedium_r102) / sizeof(uint8_t);
+const pax_bmpv_t chakrapetchmedium_r102_dims[] = {
+    {
+        .draw_x         = 2,
+        .draw_y         = 0,
+        .draw_w         = 47,
+        .draw_h         = 14,
+        .measured_width = 51,
+        .index          = 0,
+    },
+};
+const uint8_t chakrapetchmedium_r103[] = {
+    228, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 111, 0,   45,  252, 255, 71,  11,  0,   44,  253, 63,  142,
+    255, 203, 1,   46,  244, 255, 66,  75,  170, 46,  248, 63,  142, 255, 203, 2,   47,  240, 255, 65,  139, 255, 47,
+    224, 63,  142, 255, 203, 3,   47,  225, 255, 68,  139, 255, 47,  194, 63,  142, 255, 203, 3,   47,  198, 127, 76,
+    139, 255, 47,  74,  63,  142, 255, 203, 3,   47,  138, 63,  77,  11,  0,   47,  30,  62,  142, 255, 203, 3,   47,
+    14,  31,  79,  75,  170, 47,  62,  60,  142, 255, 203, 3,   47,  46,  78,  79,  139, 255, 47,  190, 52,  142, 255,
+    203, 3,   47,  62,  137, 79,  139, 255, 47,  254, 17,  142, 255, 203, 3,   47,  126, 208, 79,  139, 255, 47,  254,
+    3,   142, 255, 199, 3,   46,  254, 224, 79,  75,  170, 46,  254, 11,  30,  169, 209, 2,   45,  254, 241, 79,  11,
+    0,   44,  254, 47,  126, 0,   244, 1,   228, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 111, 0};
+const size_t     chakrapetchmedium_r103_len    = sizeof(chakrapetchmedium_r103) / sizeof(uint8_t);
+const pax_bmpv_t chakrapetchmedium_r103_dims[] = {
+    {
+        .draw_x         = 2,
+        .draw_y         = 0,
+        .draw_w         = 49,
+        .draw_h         = 14,
+        .measured_width = 53,
+        .index          = 0,
+    },
+};
+const uint8_t chakrapetchmedium_r104[] = {
+    228, 255, 255, 255, 255, 255, 255, 27,  189, 1,   180, 0,   0,   60,  248, 127, 46,  165, 182, 106, 168, 46,  244,
+    191, 31,  255, 255, 127, 252, 31,  241, 255, 95,  255, 255, 127, 252, 75,  226, 255, 31,  255, 255, 127, 252, 199,
+    195, 255, 47,  64,  249, 127, 252, 211, 135, 255, 255, 86,  208, 127, 252, 226, 79,  255, 255, 255, 199, 127, 252,
+    241, 31,  255, 255, 255, 203, 127, 252, 0,   0,   254, 255, 255, 199, 127, 124, 168, 42,  252, 174, 170, 209, 127,
+    60,  253, 127, 184, 45,  0,   244, 127, 44,  254, 255, 116, 228, 255, 255, 255, 255, 255, 255, 27};
+const size_t     chakrapetchmedium_r104_len    = sizeof(chakrapetchmedium_r104) / sizeof(uint8_t);
+const pax_bmpv_t chakrapetchmedium_r104_dims[] = {
+    {
+        .draw_x         = 2,
+        .draw_y         = 0,
+        .draw_w         = 32,
+        .draw_h         = 14,
+        .measured_width = 36,
+        .index          = 0,
+    },
+};
 // Combined ranges.
 const pax_font_range_t
-             chakrapetchmedium_ranges[101] =
+             chakrapetchmedium_ranges[105] =
                  {
                      {
                          // Range 1 / 101.
@@ -8534,12 +8609,64 @@ const pax_font_range_t
                                  .bpp    = 2,
                              },
                      },
+                     {
+                         // Range 102 / 105 (copied from Saira Regular).
+                         .type  = PAX_FONT_TYPE_BITMAP_VAR,
+                         .start = 0x1f174,
+                         .end   = 0x1f174,
+                         .bitmap_var =
+                             {
+                                 .glyphs = chakrapetchmedium_r101,
+                                 .dims   = chakrapetchmedium_r101_dims,
+                                 .height = 16,
+                                 .bpp    = 2,
+                             },
+                     },
+                     {
+                         // Range 103 / 105 (copied from Saira Regular).
+                         .type  = PAX_FONT_TYPE_BITMAP_VAR,
+                         .start = 0x1f177,
+                         .end   = 0x1f177,
+                         .bitmap_var =
+                             {
+                                 .glyphs = chakrapetchmedium_r102,
+                                 .dims   = chakrapetchmedium_r102_dims,
+                                 .height = 16,
+                                 .bpp    = 2,
+                             },
+                     },
+                     {
+                         // Range 104 / 105 (copied from Saira Regular).
+                         .type  = PAX_FONT_TYPE_BITMAP_VAR,
+                         .start = 0x1f17c,
+                         .end   = 0x1f17c,
+                         .bitmap_var =
+                             {
+                                 .glyphs = chakrapetchmedium_r103,
+                                 .dims   = chakrapetchmedium_r103_dims,
+                                 .height = 16,
+                                 .bpp    = 2,
+                             },
+                     },
+                     {
+                         // Range 105 / 105 (copied from Saira Regular).
+                         .type  = PAX_FONT_TYPE_BITMAP_VAR,
+                         .start = 0x1f182,
+                         .end   = 0x1f182,
+                         .bitmap_var =
+                             {
+                                 .glyphs = chakrapetchmedium_r104,
+                                 .dims   = chakrapetchmedium_r104_dims,
+                                 .height = 16,
+                                 .bpp    = 2,
+                             },
+                     },
 };
-const size_t chakrapetchmedium_ranges_len = 101;
+const size_t chakrapetchmedium_ranges_len = 105;
 
 const pax_font_t chakrapetchmedium = {
     .name         = "chakrapetchmedium",
-    .n_ranges     = 101,
+    .n_ranges     = 105,
     .ranges       = chakrapetchmedium_ranges,
     .default_size = 16,
     .recommend_aa = true,

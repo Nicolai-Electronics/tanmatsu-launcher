@@ -158,8 +158,8 @@ static void draw_status(pax_buf_t* buffer, gui_theme_t* theme, pax_vec2_t positi
                                  ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi network scan"}}), 1,
                                  footer_left, sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
                                  sizeof(footer_right) / sizeof(footer_right[0]));
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, position.x0, position.y0,
-                  text);
+    pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font,
+                  theme->footer.text_font->default_size, position.x0, position.y0, text);
     display_blit_buffer(buffer);
 }
 
@@ -167,8 +167,9 @@ static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
     scan_screen_t* state = screen->user_ctx;
     if (full && pgui_child_get(screen->root, 0) == NULL) {
         gui_theme_t* theme = get_theme();
-        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, state->position.x0,
-                      state->position.y0, "No WiFi networks found");
+        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font,
+                      theme->footer.text_font->default_size, state->position.x0, state->position.y0,
+                      "No WiFi networks found");
     }
 }
 

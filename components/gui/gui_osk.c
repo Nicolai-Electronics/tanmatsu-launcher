@@ -219,37 +219,27 @@ static void gui_osk_art_select(pax_buf_t* buf, gui_osk_ctx_t* ctx, float x, floa
     pax_col_t col = selected && ctx->held == GUI_OSK_CHARSELECT ? ctx->sel_text_col : ctx->text_col;
 
     // Pick the stuff to show.
-    char* short_str;
     char* long_str;
     if (ctx->board_sel == GUI_OSK_NUMBERS) {
         // Show some symbols.
-        short_str = "%";
         long_str  = "%&~";
     } else if (ctx->board_sel == GUI_OSK_SYMBOLS) {
         // Show some letters.
-        short_str = "A";
         long_str  = "Abc";
     } else {
         // Show some numbers.
-        short_str = "#";
         long_str  = "123";
     }
 
-    // Calculate font size.
+    // The small label in pax's 9 px Sky font, at its own size
     char*      str       = long_str;
-    pax_vec1_t dims      = pax_text_size(ctx->kb_font, 0, str);
-    int        font_size = 9;  //(dx - 4) / dims.x * dims.y;
-    if (font_size < dims.y) {
-        str       = short_str;
-        dims      = pax_text_size(ctx->kb_font, 0, str);
-        font_size = 9;  //(dx - 4) / dims.x * dims.y;
-    }
-    dims = pax_text_size(ctx->kb_font, font_size, str);
+    int        font_size = pax_font_sky->default_size;
+    pax_vec1_t dims      = pax_text_size(pax_font_sky, font_size, str);
 
     // Now draw it.
     pax_push_2d(buf);
     pax_apply_2d(buf, matrix_2d_translate(x - dims.x / 2, y + (ctx->kb_font_size - font_size) / 2));
-    pax_draw_text(buf, col, ctx->kb_font, font_size, 0, 0, str);
+    pax_draw_text(buf, col, pax_font_sky, font_size, 0, 0, str);
     pax_pop_2d(buf);
 }
 
@@ -318,7 +308,8 @@ static void gui_osk_row_key(pax_buf_t* buf, gui_osk_ctx_t* ctx, int rownum, bool
 
     // Show one of them.
     *tmp = row[keyno];
-    pax_draw_rect(buf, ctx->bg_col, x - dx / 2 - 1, y, dx + 2, ctx->kb_font_size);
+    // From 1 px above the key: the selection outline's top edge is drawn there (see gui_osk_char())
+    pax_draw_rect(buf, ctx->bg_col, x - dx / 2 - 1, y - 1, dx + 2, ctx->kb_font_size + 1);
     gui_osk_char(buf, ctx, x, y, dx, tmp, selected);
 
     if (rownum == 2 && keyno == 0) {

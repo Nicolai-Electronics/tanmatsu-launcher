@@ -94,7 +94,8 @@ static void fill(pgui_elem_t* text) {
 
 void menu_wifi_info(void) {
     gui_theme_t* theme = get_theme();
-    pgui_elem_t* text  = gui_text_new(theme->menu.text_font, 16, 18);
+    pgui_elem_t* text  = gui_text_new(theme->menu.text_font, theme->menu.text_font->default_size,
+                                      theme->menu.text_font->default_size + 2);
     if (text != NULL) {
         fill(text);
     }

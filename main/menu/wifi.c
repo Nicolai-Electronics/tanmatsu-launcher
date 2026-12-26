@@ -138,8 +138,9 @@ static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
     wifi_list_t* state = screen->user_ctx;
     if (full && list_empty(screen->root)) {
         gui_theme_t* theme = get_theme();
-        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, state->position.x0,
-                      state->position.y0, "No WiFi networks stored");
+        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font,
+                      theme->footer.text_font->default_size, state->position.x0, state->position.y0,
+                      "No WiFi networks stored");
     }
 }
 
@@ -264,8 +265,9 @@ static bool _menu_wifi(void) {
 #else
                                  footer_left_connect, 7, footer_right, 1);
 #endif
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, state.position.x0,
-                  state.position.y0, "Loading list of stored WiFi networks...");
+    pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font,
+                  theme->footer.text_font->default_size, state.position.x0, state.position.y0,
+                  "Loading list of stored WiFi networks...");
     display_blit_buffer(buffer);
 
     pgui_elem_t* list = gui_list_new();
