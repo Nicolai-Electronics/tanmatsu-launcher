@@ -5,6 +5,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "hal/lcd_types.h"
+#include "pax_codecs.h"
 #include "pax_gfx.h"
 #include "pax_types.h"
 #include "sdkconfig.h"
@@ -157,4 +158,50 @@ bool display_is_epaper(void) {
 #else
     return false;
 #endif
+}
+
+static bool display_is_palette(void) {
+    return display_is_initialized() && pax_buf_type_info(fb.type).fmt_type == PAX_BUF_SUBTYPE_PALETTE;
+}
+
+bool display_image_init(pax_buf_t* image, int width, int height) {
+    if (!display_is_palette()) {
+        return pax_buf_init(image, NULL, width, height, PAX_BUF_32_8888ARGB);
+    }
+    if (!pax_buf_init(image, NULL, width, height, fb.type)) {
+        return false;
+    }
+    pax_buf_set_palette_rom(image, fb.palette, fb.palette_size);
+    return true;
+}
+
+bool display_image_decode_png_fd(pax_buf_t* image, FILE* fd) {
+    if (!display_is_palette()) {
+        return pax_decode_png_fd(image, fd, PAX_BUF_32_8888ARGB, 0);
+    }
+    pax_png_info_t info;
+    if (!pax_info_png_fd(&info, fd) || fseek(fd, 0, SEEK_SET) != 0 ||
+        !display_image_init(image, info.width, info.height)) {
+        return false;
+    }
+    if (!pax_insert_png_fd(image, fd, 0, 0, 0)) {
+        pax_buf_destroy(image);
+        return false;
+    }
+    return true;
+}
+
+bool display_image_decode_png_buf(pax_buf_t* image, void const* png, size_t png_len) {
+    if (!display_is_palette()) {
+        return pax_decode_png_buf(image, png, png_len, PAX_BUF_32_8888ARGB, 0);
+    }
+    pax_png_info_t info;
+    if (!pax_info_png_buf(&info, png, png_len) || !display_image_init(image, info.width, info.height)) {
+        return false;
+    }
+    if (!pax_insert_png_buf(image, png, png_len, 0, 0, 0)) {
+        pax_buf_destroy(image);
+        return false;
+    }
+    return true;
 }

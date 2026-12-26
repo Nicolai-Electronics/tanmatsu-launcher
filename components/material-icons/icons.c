@@ -14,8 +14,11 @@ static char const TAG[] = "icons";
 #if defined(CONFIG_BSP_TARGET_KAMI)
 #define ICON_WIDTH        16
 #define ICON_HEIGHT       16
-#define ICON_BUFFER_SIZE  (ICON_WIDTH * ICON_HEIGHT * 4)  // 4 bytes per pixel (ARGB8888)
-#define ICON_COLOR_FORMAT PAX_BUF_32_8888ARGB
+#define ICON_BUFFER_SIZE  (ICON_WIDTH * ICON_HEIGHT / 4)  // 2 bits per pixel
+// The icons use the display's palette (white, black, red), so they are drawn as-is: PAX doesn't map other colors onto
+// a palette when it draws them. The PNG decoder maps the colors onto it, with index 0 (white) as the background.
+#define ICON_COLOR_FORMAT PAX_BUF_2_PAL
+static pax_col_t const icon_palette[] = {0xffffffff, 0xff000000, 0xffff0000};
 #else
 #define ICON_WIDTH        32
 #define ICON_HEIGHT       32
@@ -165,6 +168,9 @@ void load_icons(pax_col_t recolor_foreground) {
             continue;
         }
         pax_buf_init(&icons[i], buffer, ICON_WIDTH, ICON_HEIGHT, ICON_COLOR_FORMAT);
+#if defined(CONFIG_BSP_TARGET_KAMI)
+        pax_buf_set_palette_rom(&icons[i], icon_palette, sizeof(icon_palette) / sizeof(icon_palette[0]));
+#endif
         if (!pax_insert_png_fd(&icons[i], fd, 0, 0, 0)) {
             pax_buf_destroy(&icons[i]);
             free(buffer);
@@ -174,7 +180,8 @@ void load_icons(pax_col_t recolor_foreground) {
         }
         fclose(fd);
 
-        if (theme_setting != THEME_BLACK) {
+        // Palette icons (kami) already use the display's colors.
+        if (theme_setting != THEME_BLACK && icons[i].palette == NULL) {
             if (i < ICON_F1 || i >= ICON_BATTERY_0) {
                 for (size_t y = 0; y < ICON_HEIGHT; y++) {
                     for (size_t x = 0; x < ICON_WIDTH; x++) {

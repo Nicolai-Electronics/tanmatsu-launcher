@@ -7,13 +7,13 @@
 #include "app_favorite.h"
 #include "bsp/device.h"
 #include "cJSON.h"
+#include "common/display.h"
 #include "esp_log.h"
 #include "esp_vfs.h"
 #include "esp_vfs_fat.h"
 #include "fastopen.h"
 #include "filesystem_utils.h"
 #include "icons.h"
-#include "pax_codecs.h"
 #include "pax_gfx.h"
 #include "pax_types.h"
 #include "sys/unistd.h"
@@ -189,7 +189,7 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
             FILE* icon_fd = fastopen(path_buffer, "rb");
             app->icon     = calloc(1, sizeof(pax_buf_t));
             if (app->icon != NULL && icon_fd != NULL) {
-                if (!pax_decode_png_fd(app->icon, icon_fd, PAX_BUF_32_8888ARGB, 0)) {
+                if (!display_image_decode_png_fd(app->icon, icon_fd)) {
                     free(app->icon);
                     app->icon = NULL;
                     ESP_LOGE(TAG, "Failed to decode icon for app %s", slug);
@@ -331,7 +331,7 @@ app_t* create_app(const char* path, const char* slug) {
         ESP_LOGE(TAG, "No icon found for app %s, using default icon", slug);
         app->icon = calloc(1, sizeof(pax_buf_t));
         if (app->icon != NULL) {
-            pax_buf_init(app->icon, NULL, 32, 32, PAX_BUF_32_8888ARGB);
+            display_image_init(app->icon, 32, 32);
             pax_draw_image(app->icon, get_icon(ICON_HELP), 0, 0);
         }
     }
@@ -451,7 +451,7 @@ size_t create_list_of_apps_from_other_appfs_entries(app_t** out_list, size_t lis
                     app->executable_type     = EXECUTABLE_TYPE_APPFS;
                     app->executable_revision = version;
                     if (app->icon != NULL) {
-                        pax_buf_init(app->icon, NULL, 32, 32, PAX_BUF_32_8888ARGB);
+                        display_image_init(app->icon, 32, 32);
                         pax_draw_image(app->icon, get_icon(ICON_APP), 0, 0);
                     }
                     app->executable_appfs_fd = appfs_fd;

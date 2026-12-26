@@ -25,7 +25,6 @@
 #include "message_dialog.h"
 #include "nvs_settings.h"
 #include "nvs_settings_helpers.h"
-#include "pax_codecs.h"
 #include "pax_gfx.h"
 #include "pax_text.h"
 #include "pax_types.h"
@@ -39,17 +38,8 @@ static const char* TAG = "Repository client";
 
 repository_json_data_t projects = {0};
 
-#if defined(CONFIG_BSP_TARGET_KAMI)
-#define ICON_WIDTH        32
-#define ICON_HEIGHT       32
-#define ICON_BUFFER_SIZE  (ICON_WIDTH * ICON_HEIGHT * 4)  // 32x32 pixels, 2 bits per pixel
-#define ICON_COLOR_FORMAT PAX_BUF_2_PAL
-#else
-#define ICON_WIDTH        32
-#define ICON_HEIGHT       32
-#define ICON_BUFFER_SIZE  (ICON_WIDTH * ICON_HEIGHT * 4)  // 32x32 pixels, 4 bytes per pixel (ARGB8888)
-#define ICON_COLOR_FORMAT PAX_BUF_32_8888ARGB
-#endif
+#define ICON_WIDTH  32
+#define ICON_HEIGHT 32
 
 typedef enum {
     INSTALL_STATUS_NOT_INSTALLED = 0,
@@ -211,7 +201,7 @@ static pax_buf_t* decode_base64_icon(const char* base64_data) {
         return NULL;
     }
 
-    if (!pax_decode_png_buf(icon, png_data, actual_len, ICON_COLOR_FORMAT, 0)) {
+    if (!display_image_decode_png_buf(icon, png_data, actual_len)) {
         free(icon);
         free(png_data);
         return NULL;
@@ -225,8 +215,7 @@ static pax_buf_t* decode_base64_icon(const char* base64_data) {
 static pax_buf_t* create_placeholder_icon(void) {
     pax_buf_t* icon = calloc(1, sizeof(pax_buf_t));
     if (icon == NULL) return NULL;
-    pax_buf_init(icon, NULL, ICON_WIDTH, ICON_HEIGHT, ICON_COLOR_FORMAT);
-    pax_background(icon, 0x00000000);
+    display_image_init(icon, ICON_WIDTH, ICON_HEIGHT);
     return icon;
 }
 
@@ -366,7 +355,7 @@ static void load_all_icons(cJSON* json_projects) {
                     size_t   png_size = 0;
                     if (http_session_download_ram(session, url, &png_data, &png_size) && png_data != NULL) {
                         pax_buf_t* icon = calloc(1, sizeof(pax_buf_t));
-                        if (icon != NULL && pax_decode_png_buf(icon, png_data, png_size, ICON_COLOR_FORMAT, 0)) {
+                        if (icon != NULL && display_image_decode_png_buf(icon, png_data, png_size)) {
                             icon_cache[idx] = icon;
                         } else {
                             free(icon);
