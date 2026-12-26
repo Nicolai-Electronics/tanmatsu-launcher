@@ -5,7 +5,6 @@
 #include "esp_check.h"
 #include "esp_err.h"
 #include "esp_log.h"
-#include "freertos/idf_additions.h"
 #include "gui_element_footer.h"
 #include "gui_elements.h"
 #include "gui_menu.h"

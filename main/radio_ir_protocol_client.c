@@ -5,6 +5,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
 #include "esp_hosted.h"

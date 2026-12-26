@@ -9,6 +9,8 @@
 #include "esp_log.h"
 #include "esp_wifi.h"
 #include "filesystem_utils.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "http_download.h"
 #include "icons.h"
 #include "menu/message_dialog.h"

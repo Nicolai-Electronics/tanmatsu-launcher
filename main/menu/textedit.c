@@ -1,6 +1,7 @@
 #include "bsp/input.h"
 #include "common/display.h"
-#include "freertos/idf_additions.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "gui_osk_edit.h"
 #include "gui_style.h"
 #include "icons.h"

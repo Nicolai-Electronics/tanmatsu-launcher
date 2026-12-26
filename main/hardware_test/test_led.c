@@ -8,6 +8,7 @@
 #include "common/display.h"
 #include "common/theme.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/menu_helpers.h"

@@ -4,7 +4,6 @@
 #include "esp_eap_client.h"
 #include "esp_err.h"
 #include "esp_wifi_types_generic.h"
-#include "freertos/idf_additions.h"
 #include "gui_element_footer.h"
 #include "gui_elements.h"
 #include "gui_menu.h"

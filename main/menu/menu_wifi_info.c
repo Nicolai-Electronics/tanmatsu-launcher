@@ -5,7 +5,6 @@
 #include "esp_netif_types.h"
 #include "esp_wifi.h"
 #include "esp_wifi_types_generic.h"
-#include "freertos/idf_additions.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "lwipopts.h"

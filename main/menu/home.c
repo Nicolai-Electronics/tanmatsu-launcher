@@ -18,6 +18,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icon_provisioning.h"

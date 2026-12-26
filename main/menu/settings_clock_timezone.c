@@ -2,7 +2,6 @@
 #include "bsp/input.h"
 #include "common/display.h"
 #include "esp_log.h"
-#include "freertos/idf_additions.h"
 #include "gui_element_footer.h"
 #include "gui_menu.h"
 #include "gui_style.h"

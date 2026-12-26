@@ -25,5 +25,7 @@ typedef uint32_t TickType_t;
 #define pdMS_TO_TICKS(ms)  ((TickType_t)(((uint64_t)(ms) * (TickType_t)configTICK_RATE_HZ) / (TickType_t)1000U))
 #define pdTICKS_TO_MS(t)   ((TickType_t)(((uint64_t)(t) * (TickType_t)1000U) / (TickType_t)configTICK_RATE_HZ))
 
-// As in ESP-IDF: FreeRTOS.h also provides the task, queue and semaphore API.
-#include "freertos/idf_additions.h"
+// As in ESP-IDF, FreeRTOS.h also provides the task, queue and semaphore API: the BSP and LoRa headers rely on it.
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"

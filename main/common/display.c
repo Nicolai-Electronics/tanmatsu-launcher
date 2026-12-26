@@ -4,7 +4,6 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/idf_additions.h"
 #include "hal/lcd_types.h"
 #include "pax_gfx.h"
 #include "pax_types.h"

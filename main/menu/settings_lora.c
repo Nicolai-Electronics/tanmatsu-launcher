@@ -5,7 +5,6 @@
 #include "common/theme.h"
 #include "device_settings.h"
 #include "esp_log.h"
-#include "freertos/idf_additions.h"
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"

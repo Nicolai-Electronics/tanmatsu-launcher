@@ -3,7 +3,6 @@
 #include "bsp/input.h"
 #include "common/display.h"
 #include "common/theme.h"
-#include "freertos/idf_additions.h"
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"

@@ -6,7 +6,6 @@
 #include "common/display.h"
 #include "common/theme.h"
 #include "esp_log.h"
-#include "freertos/idf_additions.h"
 #include "gui_element_footer.h"
 #include "gui_style.h"
 #include "icons.h"
