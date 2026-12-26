@@ -108,6 +108,9 @@ const char* get_color_name(uint8_t color_id) {
         case DEVICE_VARIANT_COLOR_BLACK:
             return "Black";
         case DEVICE_VARIANT_COLOR_CYBERDECK:
+        case DEVICE_VARIANT_COLOR_WHITE_BLACK_CYBERDECK:
+        case DEVICE_VARIANT_COLOR_RED_CYBERDECK:
+        case DEVICE_VARIANT_COLOR_WHITE_CYBERDECK:
             return "Cyberdeck";
         case DEVICE_VARIANT_COLOR_BLUE:
             return "Blue";
@@ -123,6 +126,8 @@ const char* get_color_name(uint8_t color_id) {
             return "White";
         case DEVICE_VARIANT_COLOR_COMMODORE:
             return "Commodore";
+        case DEVICE_VARIANT_COLOR_DEFEEST:
+            return "deFEEST";
         case DEVICE_VARIANT_COLOR_BLACK_PURPLE:
             return "Black - Purple";
         case DEVICE_VARIANT_COLOR_ORANGE_BLACK:
@@ -137,8 +142,18 @@ const char* get_color_name(uint8_t color_id) {
             return "Green - Blue";
         case DEVICE_VARIANT_COLOR_BLACK_GREEN:
             return "Black - Green";
-        case DEVICE_VARIANT_COLOR_WHITE_CYBERDECK:
-            return "White - Cyberdeck";
+        case DEVICE_VARIANT_COLOR_YELLOW_RED:
+            return "Yellow - Red";
+        case DEVICE_VARIANT_COLOR_RED_BLUE:
+            return "Red - Blue";
+        case DEVICE_VARIANT_COLOR_RED_BLACK:
+            return "Red - Black";
+        case DEVICE_VARIANT_COLOR_BLACK_BLUE:
+            return "Black - Blue";
+        case DEVICE_VARIANT_COLOR_RED_WHITE:
+            return "Red - White";
+        case DEVICE_VARIANT_COLOR_CUSTOM:
+            return "Custom";
         default:
             return "Unknown";
     }

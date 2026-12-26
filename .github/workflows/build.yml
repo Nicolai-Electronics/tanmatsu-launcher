@@ -30,8 +30,29 @@ jobs:
           name: ${{ matrix.device }}
           path: |
             build/${{ matrix.device }}/*.bin
-            build/${{ matrix.device }}/${{ matrix.device }}-launcher.elf
-            build/${{ matrix.device }}/bootloader.bin
-            build/${{ matrix.device }}/bootloader.elf
-            build/${{ matrix.device }}/partition-table.bin
-            build/${{ matrix.device }}/merged-binary.bin
+            build/${{ matrix.device }}/*.elf
+
+  Deploy-experimental:
+    needs: Build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ota-deploy-experimental
+      cancel-in-progress: false
+    steps:
+      - name: Check out deploy script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish <device>-experimental.bin
+        run: .github/scripts/deploy-ota.sh experimental artifacts
+        env:
+          HOST: ${{ vars.HOST }}
+          SSH_PORT: ${{ vars.SSH_PORT }}
+          SSH_USER: ${{ vars.SSH_USER }}
+          WEBROOT: ${{ vars.WEBROOT }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}

@@ -186,9 +186,8 @@ void render_base_screen_statusbar(pax_buf_t* buffer, gui_theme_t* theme, bool ba
     } else {
         header_right_count = 0;
     }
-    gui_screen_draw(buffer, theme, background, header || footer, footer, header_left, header_left_count,
-                    header_right, header_right_count, footer_left, footer_left_count, footer_right,
-                    footer_right_count);
+    gui_screen_draw(buffer, theme, background, header || footer, footer, header_left, header_left_count, header_right,
+                    header_right_count, footer_left, footer_left_count, footer_right, footer_right_count);
 
 #ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
     // Render plugin status widgets in the header area
@@ -234,7 +233,7 @@ void message_dialog(pax_buf_t* icon, const char* title, const char* message, con
     render(buffer, theme, position, icon, title, message, ADV_DIALOG_FOOTER_OK_TEXT((char*)action_text), false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -242,6 +241,8 @@ void message_dialog(pax_buf_t* icon, const char* title, const char* message, con
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 return;
                             default:
                                 break;
@@ -279,7 +280,7 @@ bsp_input_navigation_key_t adv_dialog(pax_buf_t* icon, const char* title, const 
     render(buffer, theme, position, icon, title, message, footer, footer_count, false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) return event.args_navigation.key;
@@ -302,6 +303,8 @@ message_dialog_return_type_t adv_dialog_ok(pax_buf_t* icon, const char* title, c
             case BSP_INPUT_NAVIGATION_KEY_ESC:
             case BSP_INPUT_NAVIGATION_KEY_F1:
             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            case BSP_INPUT_NAVIGATION_KEY_HOME:
                 return MSG_DIALOG_RETURN_OK;
             default:
         }
@@ -316,6 +319,7 @@ message_dialog_return_type_t adv_dialog_yes_no(pax_buf_t* icon, const char* titl
             case BSP_INPUT_NAVIGATION_KEY_ESC:
             case BSP_INPUT_NAVIGATION_KEY_F1:
             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            case BSP_INPUT_NAVIGATION_KEY_HOME:
                 return MSG_DIALOG_RETURN_NO;
             case BSP_INPUT_NAVIGATION_KEY_F4:
             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
@@ -339,6 +343,7 @@ message_dialog_return_type_t adv_dialog_yes_no_cancel(pax_buf_t* icon, const cha
                 return MSG_DIALOG_RETURN_OK;
             case BSP_INPUT_NAVIGATION_KEY_F6:
             case BSP_INPUT_NAVIGATION_KEY_MENU:
+            case BSP_INPUT_NAVIGATION_KEY_HOME:
                 return MSG_DIALOG_RETURN_CANCEL;
             default:
         }

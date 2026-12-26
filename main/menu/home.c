@@ -168,18 +168,28 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
                    bool provisioned, bool name_match) {
     if (!partial || icons) {
 
+#if defined(GAMEPAD_UI)
+        gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Settings"}};
+        gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#else
         gui_element_icontext_t footer_left[] = {{get_icon(ICON_F2), "Tools"},
                                                 {get_icon(ICON_F3), "Information"},
                                                 {get_icon(ICON_F5), "Settings"},
                                                 {get_icon(ICON_F6), "USB mode"}};
 
         gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ / ← / → | ⏎ Select"}};
+#endif
 
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_HOME), "Home"}}), 1, footer_left, 4,
-                                     footer_right, 1);
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_HOME), "Home"}}), 1, footer_left,
+                                     sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
+                                     sizeof(footer_right) / sizeof(footer_right[0]));
     }
+#if defined(CONFIG_BSP_TARGET_KAMI)
+    menu_render(buffer, menu, position, theme, partial);
+#else
     menu_render_grid(buffer, menu, position, theme, partial);
+#endif
 
     if (wifi_stack_get_task_done()) {
         if (pax_buf_get_height(buffer) >= 480) {
@@ -312,7 +322,7 @@ void menu_home(void) {
 
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {

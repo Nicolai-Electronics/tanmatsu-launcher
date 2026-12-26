@@ -38,9 +38,9 @@ void repository_client_prepare_device_query(void) {
         device_name[i] = tolower(device_name[i]);
     }
 
-    device_identity_t identity = {0};
-    uint8_t            revision = 0;
-    char               mac_hex[sizeof(identity.mac) * 2 + 1] = {0};
+    device_identity_t identity                              = {0};
+    uint8_t           revision                              = 0;
+    char              mac_hex[sizeof(identity.mac) * 2 + 1] = {0};
     if (read_device_identity(&identity) == ESP_OK) {
         revision = identity.revision;
         bytes_to_hex(identity.mac, sizeof(identity.mac), mac_hex);
@@ -51,9 +51,9 @@ void repository_client_prepare_device_query(void) {
     const esp_app_desc_t* app_description = esp_app_get_description();
 
 #if defined(CONFIG_BSP_TARGET_TANMATSU)
-    snprintf(device_query, sizeof(device_query), "device=%s&board_revision=%u&firmware_version=%s&mac_address=%s&lcd2=%s",
-             device_name, revision, app_description->version, mac_hex,
-             st7701_is_display_variant_2() ? "true" : "false");
+    snprintf(device_query, sizeof(device_query),
+             "device=%s&board_revision=%u&firmware_version=%s&mac_address=%s&lcd2=%s", device_name, revision,
+             app_description->version, mac_hex, st7701_is_display_variant_2() ? "true" : "false");
 #else
     snprintf(device_query, sizeof(device_query), "device=%s&board_revision=%u&firmware_version=%s&mac_address=%s",
              device_name, revision, app_description->version, mac_hex);
@@ -179,10 +179,10 @@ bool load_projects_paginated(const char* base_url, repository_json_data_t* out_d
     int  res;
     if (category != NULL) {
         res = snprintf(url, sizeof(url), "%s%s/projects?category=%s&offset=%" PRIu32 "&amount=%" PRIu32 "&", base_url,
-                        base_uri, category, offset, amount);
+                       base_uri, category, offset, amount);
     } else {
         res = snprintf(url, sizeof(url), "%s%s/projects?offset=%" PRIu32 "&amount=%" PRIu32 "&", base_url, base_uri,
-                        offset, amount);
+                       offset, amount);
     }
     if (res < 0 || res >= sizeof(url)) {
         ESP_LOGE(TAG, "URL is too long");
@@ -306,7 +306,8 @@ bool repository_signature_request(const char* base_url, const uint8_t* mac_addre
     }
 
     cJSON* challenge = cJSON_GetObjectItem(response.json, "challenge");
-    success = cJSON_IsString(challenge) && hex_to_bytes(challenge->valuestring, out_challenge, SIGNATURE_CHALLENGE_LENGTH);
+    success =
+        cJSON_IsString(challenge) && hex_to_bytes(challenge->valuestring, out_challenge, SIGNATURE_CHALLENGE_LENGTH);
     if (!success) {
         ESP_LOGE(TAG, "Invalid signature challenge received");
     }

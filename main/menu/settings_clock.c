@@ -22,13 +22,18 @@
 #include "settings_clock_timezone.h"
 #include "timezone.h"
 
+#if defined(GAMEPAD_UI)
+#define FOOTER_LEFT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_MENU " Timezone"}}), 2
+#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_SELECT " NTP"}}), 1
+#else
 #define FOOTER_LEFT                                                  \
     ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},           \
                                 {get_icon(ICON_F1), "Back"},         \
                                 {get_icon(ICON_F2), "Set timezone"}, \
                                 {get_icon(ICON_F3), "Toggle NTP"}}), \
         4
-#define FOOTER_RIGHT   ((gui_element_icontext_t[]){{NULL, " ← / → Navigate ↑ / ↓ Modify value"}}), 1
+#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, " ← / → Navigate ↑ / ↓ Modify value"}}), 1
+#endif
 #define DATE_TEXT_SIZE 45
 #define TIME_TEXT_SIZE 90
 
@@ -182,6 +187,7 @@ void menu_settings_clock(void) {
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 return;
                             case BSP_INPUT_NAVIGATION_KEY_LEFT:
                                 if (selection > 0) {

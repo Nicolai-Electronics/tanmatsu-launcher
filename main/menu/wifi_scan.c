@@ -139,6 +139,12 @@ static esp_err_t scan_for_networks(pax_buf_t* buffer, gui_theme_t* theme, wifi_a
 static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons,
                    bool loading) {
     if (!partial || icons) {
+#if defined(GAMEPAD_UI)
+        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi network scan"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Add"}}), 1);
+#else
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
                                      ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "WiFi network scan"}}), 1,
                                      ((gui_element_icontext_t[]){
@@ -146,6 +152,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
                                          {get_icon(ICON_F1), "Back"},
                                      }),
                                      2, ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Add network"}}), 1);
+#endif
     }
     menu_render(buffer, menu, position, theme, partial);
     if (menu_find_item(menu, 0) == NULL) {
@@ -230,7 +237,7 @@ void menu_wifi_scan(pax_buf_t* buffer, gui_theme_t* theme) {
     render(buffer, theme, &menu, position, false, true, false);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -238,6 +245,7 @@ void menu_wifi_scan(pax_buf_t* buffer, gui_theme_t* theme) {
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 menu_free(&menu);
                                 free(aps);
                                 return;

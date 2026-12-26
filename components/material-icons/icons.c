@@ -29,12 +29,21 @@ static char const TAG[] = "icons";
 static const char* icon_paths[] = {
     // Keyboard keys (these are custom icons)
     [ICON_ESC] = "esc",
-    [ICON_F1]  = "f1",
-    [ICON_F2]  = "f2",
-    [ICON_F3]  = "f3",
-    [ICON_F4]  = "f4",
-    [ICON_F5]  = "f5",
-    [ICON_F6]  = "f6",
+#if defined(CONFIG_BSP_TARGET_HACKADAY2025)
+    [ICON_F1] = "f1_h25",
+    [ICON_F2] = "f2_h25",
+    [ICON_F3] = "f3_h25",
+    [ICON_F4] = "f4_h25",
+    [ICON_F5] = "f5_h25",
+    [ICON_F6] = "f6_h25",
+#else
+    [ICON_F1] = "f1",
+    [ICON_F2] = "f2",
+    [ICON_F3] = "f3",
+    [ICON_F4] = "f4",
+    [ICON_F5] = "f5",
+    [ICON_F6] = "f6",
+#endif
 
     // Battery
     [ICON_BATTERY_0]       = "battery_android_0",

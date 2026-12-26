@@ -34,3 +34,30 @@ jobs:
           gh release upload ${{ github.event.workflow_run.head_branch }} hackaday2025.zip
         env:
           GH_TOKEN: ${{ github.token }}
+
+  deploy-staging:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ota-deploy-staging
+      cancel-in-progress: false
+    steps:
+      - name: Check out deploy script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Publish <device>-staging.bin
+        run: .github/scripts/deploy-ota.sh staging artifacts
+        env:
+          HOST: ${{ vars.HOST }}
+          SSH_PORT: ${{ vars.SSH_PORT }}
+          SSH_USER: ${{ vars.SSH_USER }}
+          WEBROOT: ${{ vars.WEBROOT }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}

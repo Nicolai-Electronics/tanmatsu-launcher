@@ -117,6 +117,12 @@ static void render(menu_t* menu, bool partial, bool icons) {
     menu_setting_t setting = (menu_setting_t)menu_get_callback_args(menu, menu_get_position(menu));
 
     if (!partial || icons) {
+#if defined(GAMEPAD_UI)
+        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_BADGE), "Owner"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+#else
         render_base_screen_statusbar(
             buffer, theme, !partial, !partial || icons, !partial,
             ((gui_element_icontext_t[]){{get_icon(ICON_BADGE), "Owner"}}), 1,
@@ -124,6 +130,7 @@ static void render(menu_t* menu, bool partial, bool icons) {
             (setting == SETTING_NICKNAME) ? ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit"}})
                                           : ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ← / → Edit"}}),
             1);
+#endif
     }
 
     char nickname[64] = {0};
@@ -157,7 +164,7 @@ void menu_settings_owner(void) {
     render(&menu, false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -185,8 +192,14 @@ void menu_settings_owner(void) {
                                         edit_nickname(&menu);
                                         break;
                                     case SETTING_BIRTHDAY_DAY:
+#if defined(GAMEPAD_UI)
+                                        edit_birthday_day(&menu, true);
+#endif
                                         break;
                                     case SETTING_BIRTHDAY_MONTH:
+#if defined(GAMEPAD_UI)
+                                        edit_birthday_month(&menu, true);
+#endif
                                         break;
                                     default:
                                         break;

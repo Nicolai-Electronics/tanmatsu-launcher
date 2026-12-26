@@ -26,7 +26,11 @@ extern lora_handle_t* lora_get_handle(void);
 #include "tanmatsu_coprocessor.h"
 #endif
 
-#define FOOTER_LEFT  ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
+#if defined(GAMEPAD_UI)
+#define FOOTER_LEFT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
+#else
+#define FOOTER_LEFT ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
+#endif
 #define FOOTER_RIGHT NULL, 0
 #define TEXT_FONT    pax_font_sky_mono
 #define TEXT_SIZE    18
@@ -115,7 +119,8 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, pax_vec2_t position, b
             lora_protocol_status_params_t lora_status = {0};
             if (lora_get_status(lora_get_handle(), &lora_status) == ESP_OK) {
                 snprintf(text_buffer, sizeof(text_buffer), "LoRa module:         %s",
-                         lora_status.chip_type == LORA_PROTOCOL_CHIP_SX1268 ? "E22-400M22S (SX1268)" : "E22-900M22S (SX1262)");
+                         lora_status.chip_type == LORA_PROTOCOL_CHIP_SX1268 ? "E22-400M22S (SX1268)"
+                                                                            : "E22-900M22S (SX1262)");
             } else {
                 snprintf(text_buffer, sizeof(text_buffer), "LoRa module:         Unavailable");
             }
@@ -168,7 +173,7 @@ void menu_device_information(pax_buf_t* buffer, gui_theme_t* theme) {
     render(buffer, theme, position, false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {

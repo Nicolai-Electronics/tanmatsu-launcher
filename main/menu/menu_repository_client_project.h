@@ -16,4 +16,4 @@ const char* menu_repository_client_project(pax_buf_t* buffer, gui_theme_t* theme
 // Must be called from a shallow stack depth (see note above) — not from within another
 // in-progress install's call stack.
 void menu_repository_client_prompt_install_interpreter(pax_buf_t* buffer, gui_theme_t* theme,
-                                                        const char* interpreter_slug);
+                                                       const char* interpreter_slug);

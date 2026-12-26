@@ -109,6 +109,9 @@ idf_component_register(
 		"appfs_settings.c"
 		"app_usage.c"
 		"app_favorite.c"
+		"badgelink_device_info.c"
+		"badgelink_input_inject.c"
+		"badgelink_screen_capture.c"
 		"fastopen.c"
 		"global_event_handler.c"
 		"bootloader_update.c"
@@ -144,6 +147,7 @@ idf_component_register(
 		scd4x
 		esp_driver_tsens
 		esp_driver_usb_serial_jtag
+		esp_driver_uart
 		signature
 		${extra_requires}
 	INCLUDE_DIRS

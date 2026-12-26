@@ -33,12 +33,20 @@ typedef enum {
 
 static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial, bool icons) {
     if (!partial || icons) {
+#if defined(GAMEPAD_UI)
+        render_base_screen_statusbar(
+            buffer, theme, !partial, !partial || icons, !partial,
+            ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}), 1,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Exit"}, {NULL, MCH2022_SYM_START " Save"}}), 2,
+            ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Edit"}}), 1);
+#else
         render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
                                      ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Edit WiFi network"}}), 1,
                                      ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"},
                                                                  {get_icon(ICON_F1), "Exit without saving"},
                                                                  {get_icon(ICON_F4), "Save and exit"}}),
                                      3, ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Edit setting"}}), 1);
+#endif
     }
 
     menu_render(buffer, menu, position, theme, partial);
@@ -66,7 +74,7 @@ const char* authmode_to_string(wifi_auth_mode_t authmode) {
         case WIFI_AUTH_WAPI_PSK:
             return "WAPI (PSK)";
         case WIFI_AUTH_OWE:
-            return "OWE";
+            return "Opportunistic Wireless Encryption";
         case WIFI_AUTH_WPA3_ENT_192:
             return "WPA3 (ENT-192)";
         case WIFI_AUTH_DPP:
@@ -181,15 +189,22 @@ static void edit_authmode(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, m
 
     bool partial = false;
     while (1) {
+#if defined(GAMEPAD_UI)
+        render_base_screen_statusbar(buffer, theme, !partial, true, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Security"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
+#else
         render_base_screen_statusbar(
             buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Security"}}), 1,
             ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Go back"}}), 2,
             ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1);
+#endif
         menu_render(buffer, menu_authmode, position, theme, partial);
         display_blit_buffer(buffer);
         partial = true;
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -197,6 +212,7 @@ static void edit_authmode(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, m
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 return;
                             case BSP_INPUT_NAVIGATION_KEY_UP:
                                 menu_navigate_previous(menu_authmode);
@@ -274,15 +290,22 @@ static void edit_phase2(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, men
 
     bool partial = false;
     while (1) {
+#if defined(GAMEPAD_UI)
+        render_base_screen_statusbar(buffer, theme, !partial, true, !partial,
+                                     ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Phase 2"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
+                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
+#else
         render_base_screen_statusbar(
             buffer, theme, !partial, true, !partial, ((gui_element_icontext_t[]){{get_icon(ICON_WIFI), "Phase 2"}}), 1,
             ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Go back"}}), 2,
             ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1);
+#endif
         menu_render(buffer, menu_phase2, position, theme, partial);
         display_blit_buffer(buffer);
         partial = true;
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -290,6 +313,7 @@ static void edit_phase2(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, men
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 return;
                             case BSP_INPUT_NAVIGATION_KEY_UP:
                                 menu_navigate_previous(menu_phase2);
@@ -351,7 +375,7 @@ bool menu_wifi_edit(pax_buf_t* buffer, gui_theme_t* theme, uint8_t index, bool n
     menu_insert_item(&menu_authmode, "WPA3 (PSK)", NULL, (void*)WIFI_AUTH_WPA3_PSK, -1);
     menu_insert_item(&menu_authmode, "WPA2/WPA3 (PSK)", NULL, (void*)WIFI_AUTH_WPA2_WPA3_PSK, -1);
     menu_insert_item(&menu_authmode, "WAPI (PSK)", NULL, (void*)WIFI_AUTH_WAPI_PSK, -1);
-    menu_insert_item(&menu_authmode, "OWE", NULL, (void*)WIFI_AUTH_OWE, -1);
+    menu_insert_item(&menu_authmode, "Opportunistic Wireless Encryption", NULL, (void*)WIFI_AUTH_OWE, -1);
     menu_insert_item(&menu_authmode, "WPA3 (ENT-192)", NULL, (void*)WIFI_AUTH_WPA3_ENT_192, -1);
     menu_insert_item(&menu_authmode, "DPP", NULL, (void*)WIFI_AUTH_DPP, -1);
     menu_insert_item(&menu_authmode, "WPA3 (enterprise)", NULL, (void*)WIFI_AUTH_WPA3_ENTERPRISE, -1);
@@ -374,7 +398,7 @@ bool menu_wifi_edit(pax_buf_t* buffer, gui_theme_t* theme, uint8_t index, bool n
     render(buffer, theme, &menu, position, false, true);
     while (1) {
         bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
             switch (event.type) {
                 case INPUT_EVENT_TYPE_NAVIGATION: {
                     if (event.args_navigation.state) {
@@ -382,6 +406,7 @@ bool menu_wifi_edit(pax_buf_t* buffer, gui_theme_t* theme, uint8_t index, bool n
                             case BSP_INPUT_NAVIGATION_KEY_ESC:
                             case BSP_INPUT_NAVIGATION_KEY_F1:
                             case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+                            case BSP_INPUT_NAVIGATION_KEY_HOME:
                                 menu_free(&menu);
                                 menu_free(&menu_authmode);
                                 menu_free(&menu_phase2);
