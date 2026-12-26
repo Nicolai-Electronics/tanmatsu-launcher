@@ -1,12 +1,12 @@
 #pragma once
 
-// pgui element types that look exactly like the launcher's menus (step 2 of PLAN.md). They draw with the same code
-// as menu_render() and menu_render_grid(), so a screen built from them is pixel-identical to the old one.
+// pgui element types with the launcher's menu look. They replaced the old menu renderer (menu_render() and
+// menu_render_grid()) and draw exactly what it drew.
 //
-// - gui_list: a vertical list of rows (menu_render()). Up/Down move the selection with wrap-around, the list scrolls
-//   to keep it visible and shows the 4 px scrollbar when the rows don't fit.
-// - gui_grid: a grid of tiles (menu_render_grid()), theme->menu.grid_horizontal_count x grid_vertical_count cells.
-//   Left/Right move by one, Up/Down by one row (both with wrap-around, like menu_navigate_next/previous_row()).
+// - gui_list: a vertical list of rows. Up/Down move the selection with wrap-around, the list scrolls to keep it
+//   visible and shows the 4 px scrollbar when the rows don't fit.
+// - gui_grid: a grid of tiles, theme->menu.grid_horizontal_count x grid_vertical_count cells. Left/Right move by one,
+//   Up/Down by one row (both with wrap-around).
 // - gui_list_item: a row: icon, label, and either a value (label/value halves) or right-aligned text.
 // - gui_tile: a grid cell: icon above a centered label.
 //

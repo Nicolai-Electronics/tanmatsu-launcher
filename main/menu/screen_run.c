@@ -28,7 +28,7 @@ void gui_screen_commit_text(gui_screen_t* screen) {
 // Text fields without in-place editing: the on-screen keyboard
 static bool edit_text(char const* title, char* text, size_t size) {
     bool accepted = false;
-    menu_textedit(display_get_buffer(), get_theme(), title, text, size, true, &accepted);
+    menu_textedit(display_get_buffer(), get_theme(), title, text, size, &accepted);
     return accepted;
 }
 

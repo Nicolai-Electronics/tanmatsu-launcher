@@ -7,7 +7,7 @@
 #include "gui_menu.h"
 #include "pax_gfx.h"
 
-#define LIST_SCROLLBAR_SPACE 8  // Width the rows give up for the scrollbar, as in menu_render()
+#define LIST_SCROLLBAR_SPACE 8  // Width the rows give up for the scrollbar
 
 static gui_theme_t const* current_theme = NULL;
 
@@ -78,9 +78,113 @@ static void init_elem(pgui_elem_t* elem) {
     pgui_enable_flags(elem, PGUI_FLAG_NOBACKGROUND | PGUI_FLAG_NOBORDER | PGUI_FLAG_NOPADDING);
 }
 
+// ---- Drawing one row / one grid cell
+// --------------------------------------------------------------------------------- The launcher's menu look (from the
+// old menu renderer). A selected row's outline reaches 1 px into the next row.
+
+static void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme_t* theme, pax_vec2_t position,
+                             float current_position_y, bool selected) {
+    float text_offset = ((theme->menu.list_entry_height - theme->menu.text_height) / 2) + 1;
+
+    float icon_width = 0;
+    if (item->icon != NULL) {
+        icon_width = item->icon->width + 1;
+    }
+
+    int horizontal_padding = 7;
+
+    float width = position.x1 - position.x0;
+
+    if (item->value != NULL) {
+        float xl = position.x0 + 1;
+        float xv = xl + floorf(width / 2);
+        float y  = current_position_y;
+        float w  = floorf(width / 2);
+        float h  = theme->menu.list_entry_height;
+        pax_simple_rect(pax_buffer, theme->menu.palette.color_background, xl, y, w, h);
+        pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font, theme->menu.text_height,
+                      xl + horizontal_padding + icon_width, y + text_offset, item->label);
+        if (selected) {
+            pax_simple_rect(pax_buffer, theme->menu.palette.color_active_background, xv, y, w, h);
+            pax_outline_rect(pax_buffer, theme->menu.palette.color_highlight_primary, xv + 1, y + 1, w - 2, h - 2);
+            pax_draw_text(pax_buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font,
+                          theme->menu.text_height, xv + horizontal_padding, y + text_offset, item->value);
+        } else {
+            pax_simple_rect(pax_buffer, theme->menu.palette.color_background, xv, y, w, h);
+            pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font,
+                          theme->menu.text_height, xv + horizontal_padding, y + text_offset, item->value);
+        }
+    } else {
+        if (selected) {
+            pax_simple_rect(pax_buffer, theme->menu.palette.color_active_background, position.x0 + 1,
+                            current_position_y, (width)-2, theme->menu.list_entry_height);
+            pax_outline_rect(pax_buffer, theme->menu.palette.color_highlight_primary, position.x0 + 1,
+                             current_position_y + 1, (width)-3, theme->menu.list_entry_height - 1);
+            pax_draw_text(pax_buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font,
+                          theme->menu.text_height, position.x0 + horizontal_padding + icon_width,
+                          current_position_y + text_offset, item->label);
+            if (item->right_aligned_text != NULL) {
+                pax_right_text(pax_buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font,
+                               theme->menu.text_height, position.x1 - horizontal_padding,
+                               current_position_y + text_offset, item->right_aligned_text);
+            }
+        } else {
+            pax_simple_rect(pax_buffer, theme->menu.palette.color_background, position.x0 + 1, current_position_y,
+                            (width)-2, theme->menu.list_entry_height);
+            pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font,
+                          theme->menu.text_height, position.x0 + horizontal_padding + icon_width,
+                          current_position_y + text_offset, item->label);
+            if (item->right_aligned_text != NULL) {
+                pax_right_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font,
+                               theme->menu.text_height, position.x1 - horizontal_padding,
+                               current_position_y + text_offset, item->right_aligned_text);
+            }
+        }
+    }
+
+    if (item->icon != NULL) {
+        // pax_clip(pax_buffer, position.x0 + 1, current_position_y, theme->menu.list_entry_height,
+        // theme->menu.list_entry_height);
+        pax_draw_image(pax_buffer, item->icon, position.x0 + 1,
+                       current_position_y + ((theme->menu.list_entry_height - pax_buf_get_height(item->icon)) / 2));
+        // pax_noclip(pax_buffer);
+    }
+}
+
+static void menu_render_grid_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme_t* theme, float item_position_x,
+                                  float item_position_y, float entry_width, float entry_height, bool selected) {
+    float icon_size   = (item->icon != NULL) ? 33 : 0;
+    float text_offset = ((entry_height - theme->menu.text_height - icon_size) / 2) + icon_size + 1;
+
+    pax_vec1_t text_size = pax_text_size(theme->menu.text_font, theme->menu.text_height, item->label);
+    if (selected) {
+        pax_simple_rect(pax_buffer, theme->menu.palette.color_active_background, item_position_x, item_position_y,
+                        entry_width, entry_height);
+        pax_outline_rect(pax_buffer, theme->menu.palette.color_highlight_primary, item_position_x + 1,
+                         item_position_y + 1, entry_width - 2, entry_height - 2);
+        // pax_clip(pax_buffer, item_position_x, item_position_y, entry_width, entry_height);
+        pax_draw_text(pax_buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font,
+                      theme->menu.text_height, item_position_x + ((entry_width - text_size.x) / 2),
+                      item_position_y + text_offset, item->label);
+    } else {
+        pax_simple_rect(pax_buffer, theme->menu.palette.color_background, item_position_x, item_position_y, entry_width,
+                        entry_height);
+        // pax_clip(pax_buffer, item_position_x, item_position_y, entry_width, entry_height);
+        pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font, theme->menu.text_height,
+                      item_position_x + ((entry_width - text_size.x) / 2), item_position_y + text_offset, item->label);
+    }
+
+    if (item->icon != NULL) {
+        // pax_clip(pax_buffer, item_position_x + ((entry_width - icon_size) / 2), item_position_y, icon_size,
+        // icon_size);
+        pax_draw_image(pax_buffer, item->icon, item_position_x + ((entry_width - icon_size) / 2),
+                       item_position_y + ((text_offset - icon_size - 1) / 2));
+    }
+}
+
 // ---- Containers: layout ----------------------------------------------------------------------------------------------
 
-// Number of items that fit, as menu_render() / menu_render_grid() compute it
+// Number of items that fit
 static size_t max_visible(container_data_t const* data, pax_vec2i size) {
     gui_theme_t const* theme = current_theme;
     if (data->grid) {
@@ -175,7 +279,7 @@ static void container_calc2(pax_vec2i gfx_size, pax_vec2i pos, pgui_elem_t* elem
 
 // ---- Containers: drawing ---------------------------------------------------------------------------------------------
 
-// The scrollbar, exactly as menu_render() / menu_render_grid() draw it
+// The scrollbar
 static void draw_scrollbar(pax_buf_t* buffer, pax_vec2_t position, size_t item_offset, size_t max_items,
                            size_t length) {
     gui_theme_t const* theme         = current_theme;
@@ -193,7 +297,7 @@ static void draw_scrollbar(pax_buf_t* buffer, pax_vec2_t position, size_t item_o
 
 static void item_render(pax_buf_t* gfx, pgui_elem_t* item, bool selected);
 
-// Draws like menu_render() / menu_render_grid(): items in index order; after a selection change (partial) only the
+// Draws as the old menu renderer did: items in index order; after a selection change (partial) only the
 // previous and the new item, unless the visible items changed (or, for lists, a scrollbar is shown). The draw order
 // and the set of redrawn items matter: a selected row's outline reaches 1 px into the next row, and long grid labels
 // reach into the neighbouring cells.
@@ -229,7 +333,7 @@ static void container_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgu
     }
 
     if (data->grid && !(partial && !scrolled)) {
-        // Empty cells after the last item (menu_render_grid() clears them too)
+        // Empty cells after the last item are cleared
         size_t columns      = gtheme->menu.grid_horizontal_count;
         size_t rows         = gtheme->menu.grid_vertical_count;
         float  width        = size.x - (count > max_items ? LIST_SCROLLBAR_SPACE : 0);
@@ -292,7 +396,7 @@ static void container_child_changed(pgui_elem_t* container) {
     }
 }
 
-// Moves the selection `steps` items forward (or back), wrapping around, like repeated menu_navigate_next/previous()
+// Moves the selection `steps` items forward (or back), one at a time with wrap-around
 void gui_container_move(pgui_elem_t* container, int steps) {
     size_t count = child_count(container);
     if (count == 0) {
@@ -838,8 +942,6 @@ pgui_elem_t* gui_menu_build(menu_t* menu, bool grid) {
         pgui_child_append(container, item);
     }
     if (menu_get_length(menu) > 0) {
-        container_data_t* data = pgui_get_custom_data(container);
-        data->first_visible    = menu->navigation_position;  // Keep the scroll offset, as menu_render() would
         gui_container_select(container, menu_get_position(menu));
     }
     return container;

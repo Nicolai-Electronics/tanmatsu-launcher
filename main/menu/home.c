@@ -394,7 +394,7 @@ void menu_home(void) {
 
 #if defined(CONFIG_BSP_TARGET_KAMI)
     pgui_elem_t* items = gui_menu_build(&menu, false);
-    gui_list_set_horizontal_keys(items, true);  // Left/Right step through the list, as menu_navigate_*() did
+    gui_list_set_horizontal_keys(items, true);  // Left/Right step through the list too, as before
 #else
     pgui_elem_t* items = gui_menu_build(&menu, true);
 #endif
