@@ -162,10 +162,10 @@ static void wifi_task(void* pvParameters) {
 #if defined(CONFIG_BSP_TARGET_TANMATSU)
     radio_system_protocol_information_t radio_information = {0};
     if (radio_system_protocol_get_information(&radio_information) == ESP_OK) {
-        wifi_firmware_version_mismatch = (strcmp(radio_information.firmware_version, "v3.4.0") != 0);
+        wifi_firmware_version_mismatch = (strcmp(radio_information.firmware_version, "v3.6.0") != 0);
     } else {
         wifi_firmware_version_mismatch = true;
-        ESP_LOGW(TAG, "Radio version mismatch (expected 'v3.4.0', found '%s')", radio_information.firmware_version);
+        ESP_LOGW(TAG, "Radio version mismatch (expected 'v3.6.0', found '%s')", radio_information.firmware_version);
     }
 
     device_identity_t identity = {0};
