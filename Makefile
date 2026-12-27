@@ -45,6 +45,8 @@ else ifeq ($(DEVICE), mch2022)
 IDF_TARGET ?= esp32
 else ifeq ($(DEVICE), hackaday2025)
 IDF_TARGET ?= esp32s3
+else ifeq ($(DEVICE), cdc-badge)
+IDF_TARGET ?= esp32s3
 else ifeq ($(DEVICE), linux)
 IDF_TARGET ?= linux
 else
