@@ -107,6 +107,18 @@ void theme_initialize(void) {
     palette.color_highlight_tertiary  = 2;
 #endif
 
+#if defined(CONFIG_BSP_TARGET_CDC_BADGE)
+    // Override for the black/white e-paper display (1 bit grey frame buffer): black on white,
+    // the active item inverted
+    palette.color_foreground          = 0xFF000000;
+    palette.color_background          = 0xFFFFFFFF;
+    palette.color_active_foreground   = 0xFFFFFFFF;
+    palette.color_active_background   = 0xFF000000;
+    palette.color_highlight_primary   = 0xFFFFFFFF;
+    palette.color_highlight_secondary = 0xFFFFFFFF;
+    palette.color_highlight_tertiary  = 0xFF000000;
+#endif
+
     memcpy((void*)&theme.palette, &palette, sizeof(gui_palette_t));
     memcpy((void*)&theme.footer.palette, &palette, sizeof(gui_palette_t));
     memcpy((void*)&theme.header.palette, &palette, sizeof(gui_palette_t));
@@ -210,6 +222,47 @@ void theme_initialize(void) {
     theme.menu.list_entry_height     = 32;
     theme.menu.grid_horizontal_count = 4;
     theme.menu.grid_vertical_count   = 2;
+
+    theme.show_clock = false;
+#endif
+
+#if defined(CONFIG_BSP_TARGET_CDC_BADGE)
+    // 296 x 128 landscape e-paper display
+    theme.footer.height             = 16;
+    theme.footer.vertical_margin    = 0;
+    theme.footer.horizontal_margin  = 0;
+    theme.footer.text_height        = 14;
+    theme.footer.vertical_padding   = 0;
+    theme.footer.horizontal_padding = 0;
+    theme.footer.text_font          = pax_font_saira_regular;
+
+    theme.header.height             = 16;
+    theme.header.vertical_margin    = 0;
+    theme.header.horizontal_margin  = 0;
+    theme.header.text_height        = 14;
+    theme.header.vertical_padding   = 0;
+    theme.header.horizontal_padding = 0;
+    theme.header.text_font          = pax_font_saira_regular;
+
+    theme.menu.height                = 128 - 16 - 16;
+    theme.menu.vertical_margin       = 0;
+    theme.menu.horizontal_margin     = 0;
+    theme.menu.text_height           = 16;
+    theme.menu.vertical_padding      = 0;
+    theme.menu.horizontal_padding    = 0;
+    theme.menu.text_font             = pax_font_saira_regular;
+    theme.menu.list_entry_height     = 24;
+    theme.menu.grid_horizontal_count = 4;
+    theme.menu.grid_vertical_count   = 2;
+
+    theme.progressbar.height = 16;
+
+    theme.chat.height            = 128 - 16 - 16;
+    theme.chat.vertical_margin   = 0;
+    theme.chat.horizontal_margin = 0;
+    theme.chat.text_height       = 14;
+    theme.chat.text_font         = pax_font_saira_regular;
+    theme.chat.list_entry_height = 32;
 
     theme.show_clock = false;
 #endif
