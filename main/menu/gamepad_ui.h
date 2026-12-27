@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sdkconfig.h"  // The target checks below need it
+
 #if defined(CONFIG_BSP_TARGET_MCH2022) || defined(CONFIG_BSP_TARGET_KAMI)
 #define GAMEPAD_UI
 
@@ -13,7 +15,7 @@
 
 #endif
 
-#if defined(CONFIG_BSP_TARGET_KAMI)
+#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
 #define MENU_INPUT_REFRESH_TIMEOUT 30000
 #else
 #define MENU_INPUT_REFRESH_TIMEOUT 1000

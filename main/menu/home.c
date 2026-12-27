@@ -171,6 +171,12 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
 #if defined(GAMEPAD_UI)
         gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Settings"}};
         gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#elif defined(CONFIG_BSP_TARGET_CDC_BADGE)
+        // Digit keys as function keys, the icons show the key labels
+        gui_element_icontext_t footer_left[]  = {{get_icon(ICON_F2), "Tools"},
+                                                 {get_icon(ICON_F3), "Info"},
+                                                 {get_icon(ICON_F5), "Settings"}};
+        gui_element_icontext_t footer_right[] = {{NULL, "2/8 Move  YES Select"}};
 #else
         gui_element_icontext_t footer_left[] = {{get_icon(ICON_F2), "Tools"},
                                                 {get_icon(ICON_F3), "Information"},
@@ -185,7 +191,7 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2
                                      sizeof(footer_left) / sizeof(footer_left[0]), footer_right,
                                      sizeof(footer_right) / sizeof(footer_right[0]));
     }
-#if defined(CONFIG_BSP_TARGET_KAMI)
+#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
     menu_render(buffer, menu, position, theme, partial);
 #else
     menu_render_grid(buffer, menu, position, theme, partial);
@@ -384,11 +390,20 @@ void menu_home(void) {
                                 render(buffer, theme, &menu, position, true, false, provisioned, name_match);
                                 break;
                             case BSP_INPUT_NAVIGATION_KEY_UP:
+#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
+                                // Rendered as a list (see render()), so up and down move by one item
+                                menu_navigate_previous(&menu);
+#else
                                 menu_navigate_previous_row(&menu, theme);
+#endif
                                 render(buffer, theme, &menu, position, true, false, provisioned, name_match);
                                 break;
                             case BSP_INPUT_NAVIGATION_KEY_DOWN:
+#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
+                                menu_navigate_next(&menu);
+#else
                                 menu_navigate_next_row(&menu, theme);
+#endif
                                 render(buffer, theme, &menu, position, true, false, provisioned, name_match);
                                 break;
                             case BSP_INPUT_NAVIGATION_KEY_RETURN:

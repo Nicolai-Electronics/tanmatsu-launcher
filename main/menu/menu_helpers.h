@@ -9,6 +9,10 @@
 #if defined(GAMEPAD_UI)
 #define MENU_FOOTER_BACK       ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
 #define MENU_FOOTER_NAV_SELECT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1
+#elif defined(CONFIG_BSP_TARGET_CDC_BADGE)
+// Keypad: NO is escape, YES is return, 2 and 8 are up and down
+#define MENU_FOOTER_BACK       ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "Back"}}), 1
+#define MENU_FOOTER_NAV_SELECT ((gui_element_icontext_t[]){{NULL, "2/8 Move  YES Select"}}), 1
 #else
 #define MENU_FOOTER_BACK       ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
 #define MENU_FOOTER_NAV_SELECT ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1
