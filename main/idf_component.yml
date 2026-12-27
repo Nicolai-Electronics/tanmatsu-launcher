@@ -1,9 +1,13 @@
 dependencies:
   idf: ">=6.0.2"
   espressif/cjson: "^1.7.19"
-  badgeteam/badge-bsp: "=2.0.4"
-  robotman2412/pax-gfx: "=2.2.2"
-  robotman2412/pax-codecs: "=1.0.1"
+  badgeteam/badge-bsp: "=2.2.1"
+  robotman2412/pax-gfx:
+    version: "=2.2.2"
+    override_path: "../components/robotman2412__pax-gfx"
+  robotman2412/pax-codecs:
+    version: "=1.0.1"
+    override_path: "../components/robotman2412__pax-codecs"
   badgeteam/appfs: "=2.1.0"
   badgeteam/custom-certificates: "=1.1.0"
   nicolaielectronics/wifi-manager: "=0.3.0"
