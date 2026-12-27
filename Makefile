@@ -9,7 +9,7 @@ BADGELINKPORT ?= $(PORT)
 BADGELINK_CONN := $(if $(BADGELINKPORT),$(if $(findstring :,$(BADGELINKPORT)),--tcp $(BADGELINKPORT),--port $(BADGELINKPORT)),)
 
 # Build parameters
-IDF_VERSION ?= v6.0.2
+IDF_VERSION ?= v6.1.1
 BUILD ?= build/$(DEVICE)
 FAT ?= 0
 SDKCONFIG_DEFAULTS ?= sdkconfigs/general;sdkconfigs/$(DEVICE)

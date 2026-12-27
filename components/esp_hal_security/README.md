@@ -39,7 +39,7 @@ This component was split from the main `hal` component to better organize securi
 
 ## Vendored override
 
-This copy overrides the stock ESP-IDF v6.0.2 `esp_hal_security` component
+This copy overrides the stock ESP-IDF v6.1.1 `esp_hal_security` component
 (via ESP-IDF's same-name component precedence: project `components/` wins
 over `$IDF_PATH/components/`) to re-enable the ESP32-P4 hardware ECDSA
 peripheral on chip revisions before 3.0 ("eco5"). Stock ESP-IDF disables it
@@ -63,7 +63,7 @@ Changes vs. upstream, both confined to
   register layout has no P-384 curve-select bit (pure correctness guard,
   unrelated to the security tradeoff above).
 
-Everything else in this component is an unmodified copy of ESP-IDF v6.0.2
+Everything else in this component is an unmodified copy of ESP-IDF v6.1.1
 (`components/esp_hal_security`), kept in sync wholesale so other peripherals
 (AES/SHA/HMAC/DS/ECC/MPI/Key Manager/HUK/MPU/APM) continue to work exactly
 as upstream.
