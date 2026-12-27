@@ -15,11 +15,25 @@ jobs:
             "hackaday2025",
           ]
     steps:
-      - run: sudo apt-get install git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0
+      - run: sudo apt-get install git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0 zlib1g-dev
       - name: Check out repository
         uses: actions/checkout@v4
       - run: make prepare
       - run: make build DEVICE=${{ matrix.device }} FAT=1
+      # GUI test failures are reported (warning annotation + screenshots) but do not fail the build
+      - name: GUI tests
+        id: gui_test
+        continue-on-error: true
+        run: make gui-test DEVICE=${{ matrix.device }}
+      - name: Report GUI test failure
+        if: steps.gui_test.outcome == 'failure'
+        run: echo "::warning title=GUI tests failed (${{ matrix.device }})::See the GUI tests step log and the gui-test-${{ matrix.device }} artifact"
+      - name: Upload GUI test screenshots
+        if: steps.gui_test.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-test-${{ matrix.device }}
+          path: build/host-${{ matrix.device }}/gui-test/**/*.png
       - run: make merge DEVICE=${{ matrix.device }} FAT=1
       - run: mv build/${{ matrix.device }}/bootloader/*.bin build/${{ matrix.device }}/
       - run: mv build/${{ matrix.device }}/bootloader/*.elf build/${{ matrix.device }}/

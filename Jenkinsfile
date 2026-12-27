@@ -28,6 +28,20 @@ pipeline {
                         }
                     }
 
+                    // GUI test failures mark this stage unstable (and archive the screenshots) but do not fail the build
+                    stage('GUI test') {
+                        steps {
+                            catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                                sh 'make gui-test DEVICE="${DEVICE}"'
+                            }
+                        }
+                        post {
+                            unstable {
+                                archiveArtifacts artifacts: "build/host-${DEVICE}/gui-test/**/*.png", allowEmptyArchive: true
+                            }
+                        }
+                    }
+
                     stage('Merge') {
                         steps {
                             sh 'make merge DEVICE="${DEVICE}" FAT=1'
