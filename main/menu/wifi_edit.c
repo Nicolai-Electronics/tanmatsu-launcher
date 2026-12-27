@@ -70,7 +70,7 @@ const char* authmode_to_string(wifi_auth_mode_t authmode) {
         case WIFI_AUTH_WAPI_PSK:
             return "WAPI (PSK)";
         case WIFI_AUTH_OWE:
-            return "OWE";
+            return "Opportunistic Wireless Encryption";
         case WIFI_AUTH_WPA3_ENT_192:
             return "WPA3 (ENT-192)";
         case WIFI_AUTH_DPP:
@@ -249,7 +249,7 @@ static choice_t const authmodes[] = {
     {"WPA3 (PSK)", WIFI_AUTH_WPA3_PSK},
     {"WPA2/WPA3 (PSK)", WIFI_AUTH_WPA2_WPA3_PSK},
     {"WAPI (PSK)", WIFI_AUTH_WAPI_PSK},
-    {"OWE", WIFI_AUTH_OWE},
+    {"Opportunistic Wireless Encryption", WIFI_AUTH_OWE},
     {"WPA3 (ENT-192)", WIFI_AUTH_WPA3_ENT_192},
     {"DPP", WIFI_AUTH_DPP},
     {"WPA3 (enterprise)", WIFI_AUTH_WPA3_ENTERPRISE},

@@ -234,6 +234,25 @@ esp_err_t bsp_display_set_vcom(uint8_t value) {
     return ESP_OK;
 }
 
+// Refresh modes (e-paper): remembered, the PC window always shows the frame as drawn
+static bsp_display_refresh_mode_t refresh_mode = BSP_DISPLAY_REFRESH_MODE_AUTO;
+
+esp_err_t bsp_display_set_refresh_mode(bsp_display_refresh_mode_t mode) {
+    refresh_mode = mode;
+    return ESP_OK;
+}
+
+esp_err_t bsp_display_get_refresh_mode(bsp_display_refresh_mode_t* out_mode) {
+    if (out_mode == NULL) return ESP_ERR_INVALID_ARG;
+    *out_mode = refresh_mode;
+    return ESP_OK;
+}
+
+esp_err_t bsp_display_set_next_refresh_mode(bsp_display_refresh_mode_t mode) {
+    (void)mode;
+    return ESP_OK;
+}
+
 void host_display_get_rgb(uint8_t* out_rgb) {
     // Read the frame back through pax with the format, palette and orientation the launcher drew it with.
     pax_buf_t* launcher_buf = display_get_buffer();

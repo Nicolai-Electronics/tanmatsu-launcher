@@ -385,6 +385,12 @@ void menu_home(void) {
 #if defined(GAMEPAD_UI)
     gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Settings"}};
     gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#elif defined(CONFIG_BSP_TARGET_CDC_BADGE)
+    // Digit keys as function keys, the icons show the key labels
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_F2), "Tools"},
+                                             {get_icon(ICON_F3), "Info"},
+                                             {get_icon(ICON_F5), "Settings"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "2/8 Move  YES Select"}};
 #else
     gui_element_icontext_t footer_left[]  = {{get_icon(ICON_F2), "Tools"},
                                              {get_icon(ICON_F3), FOOTER_TEXT("Information", "Info")},
@@ -393,7 +399,7 @@ void menu_home(void) {
     gui_element_icontext_t footer_right[] = {{NULL, FOOTER_TEXT("↑ / ↓ / ← / → | ⏎ Select", "⏎ Select")}};
 #endif
 
-#if defined(CONFIG_BSP_TARGET_KAMI)
+#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
     pgui_elem_t* items = gui_menu_build(&menu, false);
     gui_list_set_horizontal_keys(items, true);  // Left/Right step through the list too, as before
 #else

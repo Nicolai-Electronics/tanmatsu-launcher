@@ -8,6 +8,9 @@
 #include "freertos/task.h"
 #include "lora.h"
 #include "lora_settings_handler.h"
+#include "icons.h"
+#include "menu/menu_radio_apps.h"
+#include "menu/message_dialog.h"
 #include "radio_ota.h"
 #include "radio_system_protocol_client.h"
 #include "scd4x.h"
@@ -108,6 +111,11 @@ esp_err_t radio_system_protocol_get_information(radio_system_protocol_informatio
 
 esp_err_t radio_ota_update(void) {
     return ESP_OK;
+}
+
+// The radio apps menu (menu_radio_apps.c talks to the radio over BadgeLink): a radio without apps support
+void menu_radio_apps(void) {
+    message_dialog(get_icon(ICON_ERROR), "Error", "Failed to connect to radio", "OK");
 }
 
 void coprocessor_flash(bool force) {

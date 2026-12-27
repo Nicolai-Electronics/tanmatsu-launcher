@@ -129,6 +129,8 @@ file(GLOB HOST_FAKE_SRCS ${HOST}/src/fakes/*.c)
 # Real launcher sources ----------------------------------------------------------------------------------------------
 
 file(GLOB LAUNCHER_MENU_SRCS ${REPO}/main/menu/*.c)
+# Talks to the radio over the BadgeLink protocol (nanopb): faked in fake_radio.c
+list(REMOVE_ITEM LAUNCHER_MENU_SRCS ${REPO}/main/menu/menu_radio_apps.c)
 if(NOT CONFIG_ENABLE_LAUNCHERPLUGINS)
     list(REMOVE_ITEM LAUNCHER_MENU_SRCS ${REPO}/main/menu/menu_plugins.c)
 endif()

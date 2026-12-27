@@ -14,7 +14,7 @@ static char const TAG[] = "icon_provisioning";
 
 #define ICON_EXT ".png"
 
-#if defined(CONFIG_BSP_TARGET_KAMI)
+#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
 static char const icon_suffix[] = "_f_r_black_16";
 #else
 static char const icon_suffix[] = "_f_r_black_32";

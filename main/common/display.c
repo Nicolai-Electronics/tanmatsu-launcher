@@ -127,6 +127,10 @@ esp_err_t display_init(void) {
 
     pax_buf_set_orientation(&fb, orientation);
 
+    // E-paper displays: the menus always use partial refreshes (no flashing). Displays without
+    // refresh modes report ESP_ERR_NOT_SUPPORTED, which is fine.
+    bsp_display_set_refresh_mode(BSP_DISPLAY_REFRESH_MODE_PARTIAL);
+
 #if CONFIG_ENABLE_LAUNCHERPLUGINS
     asp_disp_fb      = pax_buf_get_pixels_rw(&fb);
     asp_disp_pax_buf = &fb;
@@ -153,7 +157,7 @@ bool display_is_initialized(void) {
 }
 
 bool display_is_epaper(void) {
-#if defined(CONFIG_BSP_TARGET_KAMI)
+#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
     return true;
 #else
     return false;

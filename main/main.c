@@ -64,6 +64,7 @@
 #include "pax_gfx.h"
 #include "pax_text.h"
 #include "portmacro.h"
+#include "radio_badgelink_protocol_client.h"
 #include "radio_ota.h"
 #include "radio_system_protocol_client.h"
 #include "repository_client.h"
@@ -165,10 +166,10 @@ static void wifi_task(void* pvParameters) {
 #if defined(CONFIG_BSP_TARGET_TANMATSU)
     radio_system_protocol_information_t radio_information = {0};
     if (radio_system_protocol_get_information(&radio_information) == ESP_OK) {
-        wifi_firmware_version_mismatch = (strcmp(radio_information.firmware_version, "v3.4.0") != 0);
+        wifi_firmware_version_mismatch = (strcmp(radio_information.firmware_version, "v3.6.0") != 0);
     } else {
         wifi_firmware_version_mismatch = true;
-        ESP_LOGW(TAG, "Radio version mismatch (expected 'v3.4.0', found '%s')", radio_information.firmware_version);
+        ESP_LOGW(TAG, "Radio version mismatch (expected 'v3.6.0', found '%s')", radio_information.firmware_version);
     }
 
     device_identity_t identity = {0};
@@ -671,7 +672,8 @@ void app_main(void) {
     startup_dialog("Initializing radio...");
 #if defined(CONFIG_BSP_TARGET_TANMATSU)
     ESP_ERROR_CHECK(lora_init_remote(&lora_handle, 32));
-    radio_system_protocol_init();  // Return value ignored
+    radio_system_protocol_init();           // Return value ignored
+    radio_badgelink_protocol_client_init();  // Return value ignored
 #endif
 
     if (wifi_remote_initialize() == ESP_OK) {
@@ -727,17 +729,17 @@ void app_main(void) {
 
     uint8_t patch = 0;
     nvs_settings_get_firmware_patch_level(&patch);
-    if (patch < 8 && wifi_stack_get_version_mismatch()) {
-        nvs_settings_set_firmware_patch_level(8);
-        bsp_audio_set_amplifier(false);  // Disable amplifier to prevent noise on reboot
-        radio_ota_update();
+    if (patch < 9 && get_icons_missing()) {
+        nvs_settings_set_firmware_patch_level(9);
+        download_icons(true);
         bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
         vTaskDelay(pdMS_TO_TICKS(100));
         esp_restart();
     }
-    if (patch < 9 && get_icons_missing()) {
-        nvs_settings_set_firmware_patch_level(9);
-        download_icons(true);
+    if (patch < 10 && wifi_stack_get_version_mismatch()) {
+        nvs_settings_set_firmware_patch_level(10);
+        bsp_audio_set_amplifier(false);  // Disable amplifier to prevent noise on reboot
+        radio_ota_update();
         bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
         vTaskDelay(pdMS_TO_TICKS(100));
         esp_restart();
@@ -775,17 +777,15 @@ void app_main(void) {
 
     const uint8_t welcome_target = 5;
     if (welcome < welcome_target) {
-        const esp_app_desc_t* app_description   = esp_app_get_description();
+        /*const esp_app_desc_t* app_description   = esp_app_get_description();
         char                  title_buffer[128] = {0};
         snprintf(title_buffer, sizeof(title_buffer), "Welcome to Tanmatsu launcher %s", app_description->version);
-        device_identity_t identity = {0};
-        read_device_identity(&identity);
         message_dialog(get_icon(ICON_HELP), title_buffer,
                        "This release adds support for new revisions of Tanmatsu\n"
                        "and fixes multiple issues with the repository client.\n"
                        "If you encounter bugs and/or crashes in the launcher\n"
                        "then please let us know via Github or Discord.\n",
-                       "Close");
+                       "Close");*/
         nvs_settings_set_welcome_message_state(welcome_target);
     }
 #endif
