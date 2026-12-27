@@ -26,6 +26,8 @@
 #define OTA_BASE_URL "https://selfsigned.ota.tanmatsu.cloud/mch2022-"
 #elif defined(CONFIG_BSP_TARGET_HACKADAY2025)
 #define OTA_BASE_URL "https://selfsigned.ota.tanmatsu.cloud/hackaday2025-"
+#elif defined(CONFIG_BSP_TARGET_CDC_BADGE)
+#define OTA_BASE_URL "https://selfsigned.ota.tanmatsu.cloud/cdc-badge-"
 #else
 #error "Unsupported target for firmware update"
 #endif
