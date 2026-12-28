@@ -1,0 +1,6 @@
+{
+    "name": "Dice",
+    "description": "Throws dice; its binary is missing",
+    "version": "1.0",
+    "application": [{"type": "appfs", "revision": 1, "executable": "main.bin", "targets": ["Tanmatsu", "MCH2022", "Kami", "Supercon 2025 badge", "ESP32-P4 Function EV board"]}]
+}

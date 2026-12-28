@@ -1,0 +1,226 @@
+[
+ {
+  "slug": "asteroids_demo",
+  "project": {
+   "name": "Asteroid field",
+   "description": "Fly through an asteroid field",
+   "categories": [
+    "games"
+   ],
+   "version": "1.3.0",
+   "icon": {
+    "32x32": "icon32.png"
+   },
+   "author": "Test author",
+   "license_type": "MIT",
+   "application": [
+    {
+     "targets": [
+      "Tanmatsu",
+      "MCH2022",
+      "Kami",
+      "Supercon 2025 badge",
+      "ESP32-P4 Function EV board"
+     ],
+     "revision": 2,
+     "type": "appfs",
+     "executable": "main.bin",
+     "assets": []
+    }
+   ]
+  }
+ },
+ {
+  "slug": "blinky",
+  "project": {
+   "name": "Blinky",
+   "description": "Blinks the LEDs",
+   "categories": [
+    "tools"
+   ],
+   "version": "0.1",
+   "icon": {
+    "32x32": "icon32.png"
+   },
+   "author": "Test author",
+   "license_type": "MIT",
+   "application": [
+    {
+     "targets": [
+      "Tanmatsu",
+      "MCH2022",
+      "Kami",
+      "Supercon 2025 badge",
+      "ESP32-P4 Function EV board"
+     ],
+     "revision": 1,
+     "type": "elf",
+     "assets": [
+      {
+       "source_file": "blinky.elf",
+       "target_file": "blinky.elf"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "slug": "snake",
+  "project": {
+   "name": "Snake",
+   "description": "The classic game with a growing snake",
+   "categories": [
+    "games"
+   ],
+   "version": "1.0",
+   "icon": {
+    "32x32": "icon32.png"
+   },
+   "author": "Another author",
+   "license_type": "CC0-1.0",
+   "application": [
+    {
+     "targets": [
+      "Tanmatsu",
+      "MCH2022",
+      "Kami",
+      "Supercon 2025 badge",
+      "ESP32-P4 Function EV board"
+     ],
+     "revision": 1,
+     "type": "elf",
+     "assets": [
+      {
+       "source_file": "snake.elf",
+       "target_file": "snake.elf"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "slug": "flashlight",
+  "project": {
+   "name": "Flashlight",
+   "description": "Turns the display white",
+   "categories": [
+    "tools"
+   ],
+   "version": "1.0",
+   "author": "Test author",
+   "license_type": "MIT",
+   "application": [
+    {
+     "targets": [
+      "Tanmatsu",
+      "MCH2022",
+      "Kami",
+      "Supercon 2025 badge",
+      "ESP32-P4 Function EV board"
+     ],
+     "revision": 1,
+     "type": "script",
+     "interpreter": "micropython",
+     "executable": "main.py",
+     "assets": [
+      {
+       "source_file": "main.py",
+       "target_file": "main.py"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "slug": "micropython",
+  "project": {
+   "name": "MicroPython",
+   "description": "Python interpreter",
+   "categories": [
+    "tools"
+   ],
+   "version": "1.24",
+   "author": "Test author",
+   "license_type": "MIT",
+   "application": [
+    {
+     "targets": [
+      "Tanmatsu",
+      "MCH2022",
+      "Kami",
+      "Supercon 2025 badge",
+      "ESP32-P4 Function EV board"
+     ],
+     "revision": 1,
+     "type": "appfs",
+     "executable": "micropython.bin",
+     "assets": []
+    }
+   ]
+  }
+ },
+ {
+  "slug": "slideshow",
+  "project": {
+   "name": "Slideshow",
+   "description": "Shows the pictures of an event",
+   "categories": [
+    "event_related"
+   ],
+   "version": "1.0",
+   "author": "Test author",
+   "license_type": "MIT",
+   "application": [
+    {
+     "targets": [
+      "Tanmatsu",
+      "MCH2022",
+      "Kami",
+      "Supercon 2025 badge",
+      "ESP32-P4 Function EV board"
+     ],
+     "revision": 1,
+     "type": "elf",
+     "external_only": true,
+     "assets": [
+      {
+       "source_file": "slideshow.elf",
+       "target_file": "slideshow.elf"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "slug": "clock_widget",
+  "project": {
+   "name": "Clock widget",
+   "description": "Shows a clock on the home screen",
+   "categories": [
+    "tools"
+   ],
+   "version": "1.0",
+   "author": "Test author",
+   "license_type": "MIT",
+   "application": [
+    {
+     "targets": [
+      "Tanmatsu",
+      "MCH2022",
+      "Kami",
+      "Supercon 2025 badge",
+      "ESP32-P4 Function EV board"
+     ],
+     "revision": 1,
+     "type": "plugin",
+     "executable": "clock_widget.so",
+     "assets": []
+    }
+   ]
+  }
+ }
+]

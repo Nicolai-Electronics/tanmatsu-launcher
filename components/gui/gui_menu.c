@@ -185,49 +185,6 @@ bool menu_remove_item(menu_t* menu, size_t position) {
     return true;
 }
 
-bool menu_navigate_to(menu_t* menu, size_t position) {
-    if (menu == NULL) return false;
-    if (menu->length < 1) return false;
-    menu->previous_position = menu->position;
-    menu->position          = position;
-    if (menu->position >= menu->length) menu->position = menu->length - 1;
-    return true;
-}
-
-void menu_navigate_previous(menu_t* menu) {
-    if (menu == NULL) return;
-    if (menu->length < 1) return;
-    menu->previous_position = menu->position;
-    if (menu->position > 0) {
-        menu->position--;
-    } else {
-        menu->position = menu->length - 1;
-    }
-}
-
-void menu_navigate_next(menu_t* menu) {
-    if (menu == NULL) return;
-    if (menu->length < 1) return;
-    menu->previous_position = menu->position;
-    menu->position          = (menu->position + 1) % menu->length;
-}
-
-void menu_navigate_previous_row(menu_t* menu, gui_theme_t* theme) {
-    int previous_position = menu->position;
-    for (size_t index = 0; index < theme->menu.grid_horizontal_count; index++) {
-        menu_navigate_previous(menu);
-    }
-    menu->previous_position = previous_position;
-}
-
-void menu_navigate_next_row(menu_t* menu, gui_theme_t* theme) {
-    int previous_position = menu->position;
-    for (size_t index = 0; index < theme->menu.grid_horizontal_count; index++) {
-        menu_navigate_next(menu);
-    }
-    menu->previous_position = previous_position;
-}
-
 size_t menu_get_position(menu_t* menu) {
     return menu->position;
 }

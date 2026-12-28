@@ -1,0 +1,37 @@
+# Owner form: the nickname is edited in place (keyboard devices). Return saves, leaving the row saves, Esc undoes the
+# changes since the last save, leaving the screen saves.
+devices tanmatsu hackaday2025
+key right
+key right
+key right
+key return
+key return
+shot owner
+key backspace
+key backspace
+key backspace
+type Jane
+shot nickname_typed
+key left
+key left
+key left
+key left
+type Mary
+shot cursor_moved
+key return
+shot saved_with_return
+type xyz
+shot typed_after_save
+key esc
+shot undone
+key esc
+key return
+shot reopened_after_return
+type !
+key down
+shot saved_by_leaving_row
+key up
+key backspace
+key f1
+key return
+shot reopened_after_f1

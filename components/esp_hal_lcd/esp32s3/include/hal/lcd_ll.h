@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2021-2025 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileCopyrightText: 2021-2026 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -16,6 +16,7 @@
 #include "soc/system_struct.h"
 
 #define LCD_LL_GET(_attr)       LCD_LL_ ## _attr
+#define LCD_LL_SUPPORT(_feat)   LCD_LL_SUPPORT_ ## _feat
 #define LCD_LL_RGB_BUS_WIDTH    16
 #define LCD_LL_RGB_PANEL_NUM    1
 #define LCD_LL_I80_BUS_WIDTH    16
@@ -38,6 +39,10 @@ extern "C" {
 #define LCD_LL_CLK_FRAC_DIV_AB_MAX 64  // LCD_CLK = LCD_CLK_S / (N + b/a), the a/b register is 6 bit-width
 #define LCD_LL_PCLK_DIV_MAX        64  // LCD_PCLK = LCD_CLK / MO, the MO register is 6 bit-width
 #define LCD_LL_FIFO_DEPTH          16  // Async FIFO depth
+
+typedef enum {
+    LCD_LL_MEM_LP_MODE_SHUT_DOWN,
+} lcd_ll_mem_lp_mode_t;
 
 /**
  * @brief LCD data byte swizzle mode
@@ -98,11 +103,12 @@ static inline void lcd_ll_enable_clock(lcd_cam_dev_t *dev, bool en)
 /**
  * @brief Select clock source for LCD peripheral
  *
- * @param dev LCD register base address
+ * @param group_id Group ID
  * @param src Clock source
  */
-static inline void lcd_ll_select_clk_src(lcd_cam_dev_t *dev, lcd_clock_source_t src)
+static inline void lcd_ll_select_clk_src(int group_id, lcd_clock_source_t src)
 {
+    lcd_cam_dev_t *dev = LCD_LL_GET_HW(group_id);
     switch (src) {
     case LCD_CLK_SRC_PLL160M:
         dev->lcd_clock.lcd_clk_sel = 3;
@@ -124,14 +130,15 @@ static inline void lcd_ll_select_clk_src(lcd_cam_dev_t *dev, lcd_clock_source_t 
 /**
  * @brief Set clock coefficient of LCD peripheral
  *
- * @param dev LCD register base address
+ * @param group_id Group ID
  * @param div_num Integer part of the divider
  * @param div_a denominator of the divider
  * @param div_b numerator of the divider
  */
 __attribute__((always_inline))
-static inline void lcd_ll_set_group_clock_coeff(lcd_cam_dev_t *dev, int div_num, int div_a, int div_b)
+static inline void lcd_ll_set_group_clock_coeff(int group_id, int div_num, int div_a, int div_b)
 {
+    lcd_cam_dev_t *dev = LCD_LL_GET_HW(group_id);
     // lcd_clk = module_clock_src / (div_num + div_b / div_a)
     HAL_ASSERT(div_num >= 2 && div_num <= LCD_LL_CLK_FRAC_DIV_N_MAX);
     // dic_num == 0 means LCD_LL_CLK_FRAC_DIV_N_MAX divider in hardware
@@ -141,6 +148,65 @@ static inline void lcd_ll_set_group_clock_coeff(lcd_cam_dev_t *dev, int div_num,
     HAL_FORCE_MODIFY_U32_REG_FIELD(dev->lcd_clock, lcd_clkm_div_num, div_num);
     dev->lcd_clock.lcd_clkm_div_a = div_a;
     dev->lcd_clock.lcd_clkm_div_b = div_b;
+}
+
+/**
+ * @brief Force power on the LCD memory block, regardless of the outside PMU logic
+ *
+ * @param dev Peripheral instance address
+ */
+static inline void lcd_ll_mem_force_power_on(lcd_cam_dev_t *dev)
+{
+    (void)dev;
+    // S3 does not have transfer buffer
+}
+
+/**
+ * @brief Force the LCD memory block into low power mode, regardless of the outside PMU logic
+ *
+ * @param dev Peripheral instance address
+ */
+static inline void lcd_ll_mem_force_low_power(lcd_cam_dev_t *dev)
+{
+    (void)dev;
+    // S3 does not have transfer buffer
+}
+
+/**
+ * @brief Power control the LCD memory block by the outside PMU logic
+ *
+ * @param dev Peripheral instance address
+ * @param mode LCD memory low power mode in low power stage
+ */
+static inline void lcd_ll_mem_power_by_pmu(lcd_cam_dev_t *dev)
+{
+    (void)dev;
+    // S3 does not have transfer buffer
+}
+
+/**
+ * @brief Set low power mode for LCD memory block
+ *
+ * @param dev Peripheral instance address
+ * @param mode LCD memory low power mode in low power stage
+ */
+static inline void lcd_ll_mem_set_low_power_mode(lcd_cam_dev_t *dev, lcd_ll_mem_lp_mode_t mode)
+{
+    (void)dev;
+    HAL_ASSERT(mode == LCD_LL_MEM_LP_MODE_SHUT_DOWN);
+}
+
+/**
+ * @brief Enable the transfer buffer(memory block) for LCD module
+ *
+ * @param dev Peripheral instance address
+ * @param en True to enable, False to disable
+ */
+static inline void lcd_ll_enable_trans_buffer(lcd_cam_dev_t *dev, bool en)
+{
+    (void)dev;
+    (void)en;
+    // S3 does not have transfer buffer
 }
 
 /**
@@ -201,12 +267,12 @@ static inline void lcd_ll_enable_color_convert(lcd_cam_dev_t *dev, bool en)
 }
 
 /**
- * @brief Set convert data line width
+ * @brief Set convert input data line width for YUV<->RGB conversion
  *
  * @param dev LCD register base address
  * @param width data line width (8 or 16)
  */
-static inline void lcd_ll_set_convert_data_width(lcd_cam_dev_t *dev, uint32_t width)
+static inline void lcd_ll_set_yuv_convert_input_data_width(lcd_cam_dev_t *dev, uint32_t width)
 {
     HAL_ASSERT(width == 8 || width == 16);
     dev->lcd_rgb_yuv.lcd_conv_mode_8bits_on = (width == 8) ? 1 : 0;

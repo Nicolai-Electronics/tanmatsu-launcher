@@ -6,6 +6,8 @@
 #include "bsp/device.h"
 #include "bsp/i2c.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "icons.h"
 #include "menu/message_dialog.h"
 

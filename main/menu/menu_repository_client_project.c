@@ -11,20 +11,22 @@
 #include "bsp/storage.h"
 #include "cJSON.h"
 #include "common/display.h"
+#include "common/theme.h"
 #include "device_settings.h"
 #include "esp_log.h"
-#include "gui_menu.h"
+#include "gui_elements.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
+#include "menu/screen_run.h"
 #include "nvs_settings.h"
 #include "pax_fonts.h"
+#include "pax_gfx.h"
 #include "pax_text.h"
 #include "pax_types.h"
 #include "repository_client.h"
 #include "sdkconfig.h"
-#include "shapes/pax_lines.h"
 
 #if defined(CONFIG_BSP_TARGET_TANMATSU)
 #include "dsi_panel_nicolaielectronics_st7701.h"
@@ -32,9 +34,10 @@
 
 static const char* TAG = "Repository client: project";
 
+// The screen's results (the rows, in this order)
 typedef enum {
-    ACTION_INSTALL = 0,
-    ACTION_INSTALL_SD,
+    ACTION_INSTALL_SD = 0,
+    ACTION_INSTALL,
 } menu_repository_client_project_action_t;
 
 typedef struct {
@@ -150,128 +153,70 @@ static void resolve_constraints(cJSON* project, install_constraints_t* out) {
     out->sd_required_warning = out->external_only && !out->sd_present;
 }
 
-static void render_project(pax_buf_t* buffer, gui_theme_t* theme, pax_vec2_t position, cJSON* project,
-                           const install_constraints_t* constraints) {
+// Font size and line pitch of the project's details: the menu font at its own size
+#define DETAILS_FONT_SIZE ((int)get_theme()->menu.text_font->default_size)
 
-    cJSON* name_obj         = cJSON_GetObjectItem(project, "name");
-    cJSON* description_obj  = cJSON_GetObjectItem(project, "description");
-    cJSON* version_obj      = cJSON_GetObjectItem(project, "version");
-    cJSON* author_obj       = cJSON_GetObjectItem(project, "author");
-    cJSON* license_type_obj = cJSON_GetObjectItem(project, "license_type");
+typedef struct {
+    cJSON*                       project;
+    const install_constraints_t* constraints;
+} details_screen_t;
 
-    float font_size = 16;
+static size_t details_line_count(const install_constraints_t* constraints) {
+    return (constraints->not_compatible || constraints->sd_required_warning) ? 6 : 5;
+}
 
-    char text_buffer[256];
-    snprintf(text_buffer, sizeof(text_buffer), "Name: %s", name_obj ? name_obj->valuestring : "Unknown");
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, font_size, position.x0,
-                  position.y0 + font_size * 0, text_buffer);
-    snprintf(text_buffer, sizeof(text_buffer), "Description: %s",
-             description_obj ? description_obj->valuestring : "Unknown");
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, font_size, position.x0,
-                  position.y0 + font_size * 1, text_buffer);
-    snprintf(text_buffer, sizeof(text_buffer), "Version: %s", version_obj ? version_obj->valuestring : "Unknown");
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, font_size, position.x0,
-                  position.y0 + font_size * 2, text_buffer);
-    snprintf(text_buffer, sizeof(text_buffer), "Author: %s", author_obj ? author_obj->valuestring : "Unknown");
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, font_size, position.x0,
-                  position.y0 + font_size * 3, text_buffer);
-    snprintf(text_buffer, sizeof(text_buffer), "License: %s",
-             license_type_obj ? license_type_obj->valuestring : "Unknown");
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, font_size, position.x0,
-                  position.y0 + font_size * 4, text_buffer);
+// The project's details, above the install locations, in the lines that fit (the reason a location can't be used is
+// also shown on its row)
+static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
+    if (!full) {
+        return;
+    }
+    details_screen_t*            state       = screen->user_ctx;
+    const install_constraints_t* constraints = state->constraints;
+    gui_theme_t*                 theme       = get_theme();
+    pax_vec2_t                   position    = menu_calc_position(buffer, theme);
 
-    if (constraints != NULL && constraints->not_compatible) {
-        pax_draw_text(buffer, 0xFFFF0000, theme->menu.text_font, font_size, position.x0, position.y0 + font_size * 5,
-                      "Not compatible with this device");
-    } else if (constraints != NULL && constraints->sd_required_warning) {
-        pax_draw_text(buffer, 0xFFFF0000, theme->menu.text_font, font_size, position.x0, position.y0 + font_size * 5,
-                      "SD card is required for installation");
+    cJSON* name_obj         = cJSON_GetObjectItem(state->project, "name");
+    cJSON* description_obj  = cJSON_GetObjectItem(state->project, "description");
+    cJSON* version_obj      = cJSON_GetObjectItem(state->project, "version");
+    cJSON* author_obj       = cJSON_GetObjectItem(state->project, "author");
+    cJSON* license_type_obj = cJSON_GetObjectItem(state->project, "license_type");
+
+    char lines[6][256];
+    snprintf(lines[0], sizeof(lines[0]), "Name: %s", name_obj ? name_obj->valuestring : "Unknown");
+    snprintf(lines[1], sizeof(lines[1]), "Description: %s", description_obj ? description_obj->valuestring : "Unknown");
+    snprintf(lines[2], sizeof(lines[2]), "Version: %s", version_obj ? version_obj->valuestring : "Unknown");
+    snprintf(lines[3], sizeof(lines[3]), "Author: %s", author_obj ? author_obj->valuestring : "Unknown");
+    snprintf(lines[4], sizeof(lines[4]), "License: %s", license_type_obj ? license_type_obj->valuestring : "Unknown");
+    snprintf(lines[5], sizeof(lines[5]), "%s",
+             constraints->not_compatible ? "Not compatible with this device" : "SD card is required for installation");
+
+    size_t count = details_line_count(constraints);
+    size_t fits  = screen->reserve_top / DETAILS_FONT_SIZE;
+    for (size_t i = 0; i < count && i < fits; i++) {
+        pax_col_t color = i == 5 ? 0xFFFF0000 : theme->palette.color_foreground;
+        pax_draw_text(buffer, color, theme->menu.text_font, DETAILS_FONT_SIZE, position.x0,
+                      position.y0 + DETAILS_FONT_SIZE * i, lines[i]);
     }
 }
 
-// Draw a red "X" across one cell of the install location grid (slot 0 = SD, slot 1 = Internal).
-// Geometry must mirror menu_render_grid in components/gui/gui_menu_render.c.
-// Uses pax_simple_line (orientation-aware) — pax_draw_thick_line skips the buffer orientation
-// transform, which puts it in the wrong place on rotated displays like the Tanmatsu.
-static void draw_disabled_overlay(pax_buf_t* buffer, gui_theme_t* theme, pax_vec2_t menu_position, int slot) {
-    int   entry_count_x = 2;
-    int   entry_count_y = 1;
-    float entry_width =
-        ((menu_position.x1 - menu_position.x0) - (theme->menu.horizontal_margin * (entry_count_x + 1))) / entry_count_x;
-    float entry_height =
-        ((menu_position.y1 - menu_position.y0) - (theme->menu.vertical_margin * (entry_count_y + 1))) / entry_count_y;
-
-    float x = menu_position.x0 + theme->menu.horizontal_margin + (slot * (entry_width + theme->menu.horizontal_margin));
-    float y = menu_position.y0 + theme->menu.vertical_margin;
-
-    float     inset = 6.0f;
-    pax_col_t color = 0xFFFF0000;  // bright red
-
-    float ax0 = x + inset;
-    float ay0 = y + inset;
-    float ax1 = x + entry_width - inset;
-    float ay1 = y + entry_height - inset;
-    float bx0 = x + entry_width - inset;
-    float by0 = y + inset;
-    float bx1 = x + inset;
-    float by1 = y + entry_height - inset;
-
-    // Fake thick lines with parallel offsets perpendicular to the diagonals.
-    for (int o = -2; o <= 2; o++) {
-        pax_simple_line(buffer, color, ax0 + o, ay0 - o, ax1 + o, ay1 - o);
-        pax_simple_line(buffer, color, bx0 + o, by0 + o, bx1 + o, by1 + o);
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
     }
-}
-
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, bool partial, bool icons, cJSON* project,
-                   const install_constraints_t* constraints) {
-    int footer_height = theme->footer.height + (theme->footer.vertical_margin * 2);
-
-    if (!partial || icons) {
-#if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1,
-                                     ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1);
-#else
-        render_base_screen_statusbar(
-            buffer, theme, !partial, !partial || icons, !partial,
-            ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}), 1,
-            ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2,
-            ((gui_element_icontext_t[]){{NULL, "← / → | ⏎ Select"}}), 1);
-#endif
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_ESC:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            gui_screen_exit(screen, GUI_SCREEN_RESULT_BACK);
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_RETURN:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+        case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS:
+            gui_screen_exit(screen, (int)pgui_get_selection(screen->root));
+            return GUI_SCREEN_INPUT_HANDLED;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
     }
-
-    // Description
-    pax_vec2_t desc_position = menu_calc_position(buffer, theme);
-
-    render_project(buffer, theme, desc_position, project, constraints);
-
-    // Menu
-    pax_vec2_t menu_position = {
-        .x0 = pax_buf_get_width(buffer) - theme->menu.horizontal_margin - theme->menu.horizontal_padding - 400,
-        .y0 = pax_buf_get_height(buffer) - footer_height - theme->menu.vertical_margin - theme->menu.vertical_padding -
-              128,
-        .x1 = pax_buf_get_width(buffer) - theme->menu.horizontal_margin - theme->menu.horizontal_padding,
-        .y1 = pax_buf_get_height(buffer) - footer_height - theme->menu.vertical_margin - theme->menu.vertical_padding,
-    };
-
-    gui_theme_t modified_theme                = *theme;
-    modified_theme.menu.grid_horizontal_count = menu_get_length(menu);
-    modified_theme.menu.grid_vertical_count   = 1;
-    menu_render_grid(buffer, menu, menu_position, &modified_theme, partial);
-
-    if (constraints != NULL) {
-        if (constraints->sd_disabled) {
-            draw_disabled_overlay(buffer, theme, menu_position, 0);
-        }
-        if (constraints->internal_disabled) {
-            draw_disabled_overlay(buffer, theme, menu_position, 1);
-        }
-    }
-
-    // Blit
-    display_blit_buffer(buffer);
 }
 
 static void download_callback(size_t download_position, size_t file_size, const char* status_text) {
@@ -317,13 +262,11 @@ static bool interpreter_available(const char* interpreter_slug) {
     return app_mgmt_has_binary_in_install_dir(interpreter_slug);
 }
 
-static const char* menu_repository_client_project_impl(pax_buf_t* buffer, gui_theme_t* theme, cJSON* wrapper,
-                                                       bool is_plugin, bool is_interpreter_install);
+static const char* menu_repository_client_project_impl(cJSON* wrapper, bool is_plugin, bool is_interpreter_install);
 
 // Prompt user to install the interpreter using the standard project install dialog.
 // Must be called at a shallow stack depth — see the header comment for why.
-void menu_repository_client_prompt_install_interpreter(pax_buf_t* buffer, gui_theme_t* theme,
-                                                       const char* interpreter_slug) {
+void menu_repository_client_prompt_install_interpreter(const char* interpreter_slug) {
     char msg[128];
     snprintf(msg, sizeof(msg), "This app requires interpreter '%s'.\nInstall it?", interpreter_slug);
     message_dialog_return_type_t result = adv_dialog_yes_no(get_icon(ICON_HELP), "Interpreter needed", msg);
@@ -352,7 +295,7 @@ void menu_repository_client_prompt_install_interpreter(pax_buf_t* buffer, gui_th
     // Marked as an interpreter install so this can't itself report (and have the caller chain
     // into) another interpreter prompt: metadata that forms a cycle (an interpreter that lists
     // itself, or two interpreters requiring each other) would otherwise chain indefinitely.
-    menu_repository_client_project_impl(buffer, theme, wrapper, false, true);
+    menu_repository_client_project_impl(wrapper, false, true);
     cJSON_Delete(wrapper);
 }
 
@@ -433,8 +376,7 @@ static bool execute_action(menu_repository_client_project_action_t action, cJSON
     return true;
 }
 
-static const char* menu_repository_client_project_impl(pax_buf_t* buffer, gui_theme_t* theme, cJSON* wrapper,
-                                                       bool is_plugin, bool is_interpreter_install) {
+static const char* menu_repository_client_project_impl(cJSON* wrapper, bool is_plugin, bool is_interpreter_install) {
     busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Rendering project...", true);
 
     cJSON* project = cJSON_GetObjectItem(wrapper, "project");
@@ -446,67 +388,80 @@ static const char* menu_repository_client_project_impl(pax_buf_t* buffer, gui_th
     install_constraints_t constraints = {0};
     resolve_constraints(project, &constraints);
 
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
+#if defined(GAMEPAD_UI)
+    static gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
+    static gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Install"}};
+#else
+    gui_element_icontext_t        footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
+    static gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ⏎ Install"}};
+#endif
 
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    menu_insert_item(&menu, "Install on\nSD card", NULL, (void*)ACTION_INSTALL_SD, -1);
-    menu_insert_item(&menu, "Install on\nInternal memory", NULL, (void*)ACTION_INSTALL, -1);
-    menu_set_position(&menu, constraints.default_internal ? 1 : 0);
+    // The details take the lines that fit above the two install locations
+    gui_theme_t* theme       = get_theme();
+    pax_vec2_t   area        = menu_calc_position(display_get_buffer(), theme);
+    int          list_height = 2 * theme->menu.list_entry_height;
+    int          available   = (int)(area.y1 - area.y0) - list_height;
+    int          lines       = (int)details_line_count(&constraints);
+    int          reserve_top = (lines * DETAILS_FONT_SIZE) + (DETAILS_FONT_SIZE / 2);
+    if (reserve_top > available) {
+        reserve_top = available > 0 ? (available / DETAILS_FONT_SIZE) * DETAILS_FONT_SIZE : 0;
+    }
 
-    render(buffer, theme, &menu, false, true, project, &constraints);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                menu_free(&menu);
-                                return NULL;
-                            case BSP_INPUT_NAVIGATION_KEY_LEFT:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, true, false, project, &constraints);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RIGHT:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, true, false, project, &constraints);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                void*       arg = menu_get_callback_args(&menu, menu_get_position(&menu));
-                                const char* needed_interpreter = NULL;
-                                bool        installed =
-                                    execute_action((menu_repository_client_project_action_t)arg, wrapper, is_plugin,
-                                                   is_interpreter_install, &constraints, &needed_interpreter);
-                                if (installed) {
-                                    menu_free(&menu);
-                                    return needed_interpreter;
-                                }
-                                render(buffer, theme, &menu, false, true, project, &constraints);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
+    size_t position = constraints.default_internal ? ACTION_INSTALL : ACTION_INSTALL_SD;
+    while (true) {
+        const char* sd_reason       = NULL;
+        const char* internal_reason = NULL;
+        if (constraints.not_compatible) {
+            sd_reason       = "Not compatible";
+            internal_reason = "Not compatible";
         } else {
-            render(buffer, theme, &menu, true, true, project, &constraints);
+            if (constraints.sd_disabled) {
+                sd_reason = constraints.internal_only ? "Internal only" : "No SD card";
+            }
+            if (constraints.internal_disabled) {
+                internal_reason = "SD card only";
+            }
+        }
+        pgui_elem_t* list          = gui_list_new();
+        pgui_elem_t* sd_item       = gui_list_item_new("SD card", NULL);
+        pgui_elem_t* internal_item = gui_list_item_new("Internal memory", NULL);
+        gui_item_set_right_text(sd_item, sd_reason);
+        gui_item_set_right_text(internal_item, internal_reason);
+        pgui_child_append(list, sd_item);
+        pgui_child_append(list, internal_item);
+        gui_container_select(list, position);
+
+        details_screen_t state  = {.project = project, .constraints = &constraints};
+        gui_screen_t     screen = {
+                .root               = list,
+                .header             = ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}),
+                .header_count       = 1,
+                .footer_left        = footer_left,
+                .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+                .footer_right       = footer_right,
+                .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+                .home_is_back       = true,
+                .reserve_top        = reserve_top,
+                .on_input           = on_input,
+                .on_draw            = on_draw,
+                .user_ctx           = &state,
+        };
+        int result = gui_screen_run(&screen);
+        position   = pgui_get_selection(list);
+        pgui_delete_recursive(list);
+        if (result == GUI_SCREEN_RESULT_BACK) {
+            return NULL;
+        }
+
+        // Installing happens here, after the screen loop has returned (see menu_repository_client_project.h)
+        const char* needed_interpreter = NULL;
+        if (execute_action((menu_repository_client_project_action_t)result, wrapper, is_plugin, is_interpreter_install,
+                           &constraints, &needed_interpreter)) {
+            return needed_interpreter;
         }
     }
 }
 
-const char* menu_repository_client_project(pax_buf_t* buffer, gui_theme_t* theme, cJSON* wrapper, bool is_plugin) {
-    return menu_repository_client_project_impl(buffer, theme, wrapper, is_plugin, false);
+const char* menu_repository_client_project(cJSON* wrapper, bool is_plugin) {
+    return menu_repository_client_project_impl(wrapper, is_plugin, false);
 }

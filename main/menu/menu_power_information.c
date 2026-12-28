@@ -8,6 +8,8 @@
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/menu_helpers.h"
+#include "menu/screen_run.h"
+#include "gui_elements.h"
 #include "menu/message_dialog.h"
 #include "pax_gfx.h"
 #include "pax_matrix.h"
@@ -23,19 +25,14 @@
 #define TEXT_FONT    pax_font_sky_mono
 #define TEXT_SIZE    18
 
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
 static temperature_sensor_handle_t temp_handle = NULL;
+#endif
 
-static void render(void) {
-    pax_buf_t*   buffer = display_get_buffer();
-    gui_theme_t* theme  = get_theme();
-
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-
-    render_base_screen_statusbar(buffer, theme, true, true, true,
-                                 ((gui_element_icontext_t[]){{get_icon(ICON_INFO), "Power information"}}), 1,
-                                 FOOTER_LEFT, FOOTER_RIGHT);
+// The information lines; read again every refresh
+static void fill(pgui_elem_t* text) {
+    gui_text_clear(text);
     char text_buffer[256];
-    int  line = 0;
 
     bsp_power_battery_information_t information = {0};
 
@@ -43,70 +40,56 @@ static void render(void) {
 
     if (res != ESP_OK) {
         snprintf(text_buffer, sizeof(text_buffer), "Unavailable (%s)", esp_err_to_name(res));
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
-        display_blit_buffer(buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         return;
     }
 
     if (information.battery_available) {
         snprintf(text_buffer, sizeof(text_buffer), "Battery type:             %s",
                  information.type ? information.type : "Unknown");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Charging disabled:        %s",
                  information.charging_disabled ? "Yes" : "No");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Battery charging:         %s",
                  information.battery_charging ? "Yes" : "No");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Max charging current:     %" PRIu16 " mA",
                  information.maximum_charging_current);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Current charging current: %" PRIu16 " mA",
                  information.current_charging_current);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Battery voltage:          %" PRIu16 " mV", information.voltage);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Charging target voltage:  %" PRIu16 " mV",
                  information.charging_target_voltage);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Remaining charge:         %.2f%%",
                  information.remaining_percentage);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     } else {
         snprintf(text_buffer, sizeof(text_buffer), "No battery detected");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     }
 
-    line++;
+    gui_text_add_blank(text);
     snprintf(text_buffer, sizeof(text_buffer), "Power supply detected:    %s",
              information.power_supply_available ? "Yes" : "No");
-    pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                  position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+    gui_text_add_line(text, "%s", text_buffer);
 
     uint16_t  system_voltage = 0;
     esp_err_t res_sys        = bsp_power_get_system_voltage(&system_voltage);
     if (res_sys == ESP_OK) {
         snprintf(text_buffer, sizeof(text_buffer), "System voltage:           %" PRIu16 " mV", system_voltage);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     }
 
     uint16_t  input_voltage = 0;
     esp_err_t res_input     = bsp_power_get_input_voltage(&input_voltage);
     if (res_input == ESP_OK) {
         snprintf(text_buffer, sizeof(text_buffer), "Input voltage:            %" PRIu16 " mV", input_voltage);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     }
 
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
@@ -115,22 +98,21 @@ static void render(void) {
         float tsens_out;
         res = temperature_sensor_get_celsius(temp_handle, &tsens_out);
         if (res == ESP_OK) {
-            line++;
+            gui_text_add_blank(text);
             snprintf(text_buffer, sizeof(text_buffer), "SoC temperature:         ~%.2f *C", tsens_out);
-            pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+            gui_text_add_line(text, "%s", text_buffer);
         };
         temperature_sensor_disable(temp_handle);
     }
 #endif
+}
 
-    display_blit_buffer(buffer);
+static void on_refresh(gui_screen_t* screen) {
+    fill(screen->root);
+    gui_screen_request_redraw(screen);  // As before: the whole screen, every refresh
 }
 
 void menu_power_information(void) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
     if (temp_handle == NULL) {
         temperature_sensor_config_t temp_sensor_config = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 50);
@@ -138,29 +120,10 @@ void menu_power_information(void) {
     }
 #endif
 
-    render();
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                                return;
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render();
-        }
+    pgui_elem_t* text = gui_text_new(TEXT_FONT, TEXT_SIZE, TEXT_SIZE + 2);
+    if (text != NULL) {
+        fill(text);
     }
+    menu_run_text(text, ((gui_element_icontext_t[]){{get_icon(ICON_INFO), "Power information"}}), 1, FOOTER_LEFT,
+                  FOOTER_RIGHT, on_refresh);
 }

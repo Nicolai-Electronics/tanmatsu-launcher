@@ -1,7 +1,6 @@
 idf_component_register(
 	SRCS
 		gui_menu.c
-		gui_menu_render.c
 		gui_chat_render.c
 		gui_screen.c
 		gui_element_header.c
@@ -11,7 +10,8 @@ idf_component_register(
 		gui_element_cyberdeck.c
 		gui_osk.c
 		gui_osk_edit.c
-		gui_edit.c
+		gui_pgui.c
+		gui_elements.c
 	INCLUDE_DIRS
 		"include"
 	REQUIRES

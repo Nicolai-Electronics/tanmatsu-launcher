@@ -1,0 +1,13 @@
+# Settings grid and a list menu, navigated with joystick and buttons
+devices mch2022 kami
+key right
+key right
+key right
+key gamepad_a
+shot settings
+key down
+shot settings_second_row
+key gamepad_b
+shot home
+key menu
+shot settings_from_menu_button

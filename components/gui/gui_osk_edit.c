@@ -35,8 +35,9 @@ esp_err_t gui_osk_edit_init(gui_osk_ctx_t* kb_ctx, pax_buf_t* pax_buffer, float 
 
     kb_ctx->kb_font_size = 18;
 
-    float titleHeight = 20;
-    float hintHeight  = 14;
+    // No title bar or hint line without a title or hint (NULL), for small displays
+    float titleHeight = aTitle != NULL ? font->default_size + 2 : 0;
+    float hintHeight  = aHint != NULL ? 14 : 0;
 
     pax_noclip(pax_buffer);
     pax_simple_rect(pax_buffer, shadowColor, aPosX + 5, aPosY + 5, aWidth, aHeight);
@@ -46,9 +47,13 @@ esp_err_t gui_osk_edit_init(gui_osk_ctx_t* kb_ctx, pax_buf_t* pax_buffer, float 
     pax_simple_line(pax_buffer, titleColor, aPosX + 1, aPosY + titleHeight, aPosX + aWidth - 2,
                     aPosY + titleHeight - 1);
     // pax_clip(pax_buffer, aPosX + 1, aPosY + 1, aWidth - 2, titleHeight - 2);
-    pax_draw_text(pax_buffer, titleColor, font, titleHeight - 2, aPosX + 1, aPosY + 1, aTitle);
+    if (aTitle != NULL) {
+        pax_draw_text(pax_buffer, titleColor, font, font->default_size, aPosX + 1, aPosY + 1, aTitle);
+    }
     // pax_clip(pax_buffer, aPosX + 1, aPosY + aHeight - hintHeight, aWidth - 2, hintHeight);
-    pax_draw_text(pax_buffer, borderColor, font, hintHeight - 2, aPosX + 1, aPosY + aHeight - hintHeight, aHint);
+    if (aHint != NULL && aHint[0] != '\0') {
+        pax_draw_text(pax_buffer, borderColor, font, hintHeight - 2, aPosX + 1, aPosY + aHeight - hintHeight, aHint);
+    }
     pax_noclip(pax_buffer);
 
     kb_ctx->x      = aPosX + 1;

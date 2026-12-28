@@ -5,6 +5,8 @@
 #include "common/display.h"
 #include "common/theme.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "lora_information.h"
@@ -45,10 +47,10 @@ static void render(void) {
 
     char text_buffer[256];
     snprintf(text_buffer, sizeof(text_buffer), "%04" PRIu16, scd4x_co2);
-    pax_vec2f co2_text_size = pax_text_size(TEXT_FONT, 64, text_buffer);
+    pax_vec2f co2_text_size = pax_text_size(TEXT_FONT, 63, text_buffer);
 
     pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, 18, position.x0, position.y0, "CO2");
-    pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, 64, position.x0 - 4, position.y0 + 20,
+    pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, 63, position.x0 - 4, position.y0 + 20,
                   text_buffer);
     pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, 18, position.x0 + co2_text_size.x,
                   position.y0 + 64, "PPM");

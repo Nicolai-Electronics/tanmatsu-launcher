@@ -1,0 +1,29 @@
+# Owner form: birthday day and month with Left/Right (the footer hint follows the selected row)
+devices tanmatsu hackaday2025
+key right
+key right
+key right
+key return
+key return
+key down
+shot day_selected
+key left
+shot day_at_minimum
+key right
+key right
+shot day_3
+key down
+key left
+shot month_at_minimum
+key right
+shot february
+key up
+key up
+shot nickname_selected
+key up
+shot wrapped_to_month
+key return
+shot return_on_month
+key esc
+key return
+shot reopened

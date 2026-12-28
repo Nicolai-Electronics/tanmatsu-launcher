@@ -1,9 +1,9 @@
 dependencies:
   idf: ">=6.0.2"
   espressif/cjson: "^1.7.19"
-  badgeteam/badge-bsp: "=2.2.0"
-  robotman2412/pax-gfx: "=2.2.2"
-  robotman2412/pax-codecs: "=1.0.1"
+  badgeteam/badge-bsp: "=2.2.1"
+  robotman2412/pax-gfx: "=2.2.3"
+  robotman2412/pax-codecs: "=1.0.2"
   badgeteam/appfs: "=2.1.0"
   badgeteam/custom-certificates: "=1.1.0"
   nicolaielectronics/wifi-manager: "=0.4.2"
@@ -11,7 +11,7 @@ dependencies:
   badgeteam/badgelink: "=0.2.3"
   nicolaielectronics/tanmatsu-lora: "=0.6.0"
   nicolaielectronics/tanmatsu-addon: "=0.1.0"
-  nicolaielectronics/tanmatsu-settings: "=1.2.0"
+  nicolaielectronics/tanmatsu-settings: "=1.3.0"
   nicolaielectronics/scd4x: "=0.0.1"
   nicolaielectronics/rvswd:
     version: "=0.3.0"

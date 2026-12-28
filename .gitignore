@@ -22,4 +22,8 @@ components/badgeteam__badgelink/
 components/nicolaielectronics__tanmatsu_coprocessor/
 components/badgeteam__badge-bsp/
 components/robotman2412__pax-gfx/
+components/robotman2412__pax-codecs/
+components/nicolaielectronics__ssd1619/
 .vscode
+sim-screenshot.png
+components/nicolaielectronics__tanmatsu-settings/

@@ -1,6 +1,7 @@
 #include "test_keyboard_stuck_keys.h"
 #include "bsp/input.h"
-#include "freertos/idf_additions.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "icons.h"
 #include "menu/message_dialog.h"
 

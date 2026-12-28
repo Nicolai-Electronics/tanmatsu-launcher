@@ -1,0 +1,19 @@
+# Text entry follows a USB keyboard: on-screen keyboard without one, editing in place with one
+devices esp32-p4-function-ev-board
+key right
+key right
+key right
+key return
+key return
+key return
+shot nickname_osk
+key esc
+usbkeyboard on
+key return
+shot nickname_inline
+type Jane
+shot nickname_typed
+key esc
+usbkeyboard off
+key return
+shot nickname_osk_again

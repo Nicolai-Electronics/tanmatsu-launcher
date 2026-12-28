@@ -11,6 +11,7 @@
 #include "fastopen.h"
 #include "filesystem_utils.h"
 #include "freertos/idf_additions.h"
+#include "gui_elements.h"
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "icons.h"
@@ -128,20 +129,20 @@ static bool install_app_flow(pax_buf_t* buffer, gui_theme_t* theme) {
     strlcpy(metadata.title, metadata.slug, sizeof(metadata.title));
 
     bool accepted = false;
-    menu_textedit(buffer, theme, "App name", metadata.slug, sizeof(metadata.slug), false, &accepted);
+    menu_textedit(buffer, theme, "App name", metadata.slug, sizeof(metadata.slug), &accepted);
     if (!accepted || metadata.slug[0] == '\0') {
         fastclose(file);
         return false;
     }
 
-    menu_textedit(buffer, theme, "App title", metadata.title, sizeof(metadata.title), false, &accepted);
+    menu_textedit(buffer, theme, "App title", metadata.title, sizeof(metadata.title), &accepted);
     if (!accepted) {
         fastclose(file);
         return false;
     }
 
     char version_str[16] = "1";
-    menu_textedit(buffer, theme, "App version", version_str, sizeof(version_str), false, &accepted);
+    menu_textedit(buffer, theme, "App version", version_str, sizeof(version_str), &accepted);
     if (!accepted) {
         fastclose(file);
         return false;
@@ -228,51 +229,78 @@ static void start_selected_app(badgelink_AppfsMetadata* app) {
     }
 }
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, pax_vec2_t position, bool partial,
-                   bool icons) {
-    if (!partial || icons) {
-        char              footer_right_text[32] = "Radio AppFS";
-        badgelink_FsUsage usage                 = {0};
-        if (radio_badgelink_protocol_client_appfs_usage(&usage) == ESP_OK && usage.size > 0) {
-            snprintf(footer_right_text, sizeof(footer_right_text), "Radio AppFS: %u%%",
-                     (unsigned)(100 - ((usage.size - usage.used) * 100 / usage.size)));
-        }
-        gui_element_icontext_t footer_right[] = {{NULL, footer_right_text}};
-        gui_element_icontext_t footer_left[]  = {
-            {get_icon(ICON_ESC), "/"},
-            {get_icon(ICON_F1), "Back"},
-            {get_icon(ICON_F2), "Install"},
-            {get_icon(ICON_F5), "Remove"},
-        };
+#define RADIO_APPS_RESULT_RELOAD 1  // gui_screen_run() result: read the list of apps again
 
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_USB), "Radio apps"}}), 1, footer_left,
-                                     4, footer_right, 1);
-    }
-    menu_render(buffer, menu, position, theme, partial);
+typedef struct {
+    pax_vec2_t position;
+} radio_apps_screen_t;
 
-    if (menu_get_length(menu) == 0) {
+static badgelink_AppfsMetadata* selected_app(gui_screen_t* screen) {
+    pgui_elem_t* item = pgui_child_get(screen->root, pgui_get_selection(screen->root));
+    return item != NULL ? pgui_get_userdata(item) : NULL;
+}
+
+static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
+    radio_apps_screen_t* state = screen->user_ctx;
+    if (full && selected_app(screen) == NULL) {
+        gui_theme_t* theme = get_theme();
         pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, theme->footer.text_height,
-                      position.x0, position.y0, "No apps installed on radio");
+                      state->position.x0, state->position.y0, "No apps installed on radio");
     }
-    display_blit_buffer(buffer);
+}
+
+// Every action changes the radio's apps (or may have), so the list is read again afterwards
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_ESC:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+        case BSP_INPUT_NAVIGATION_KEY_HOME:
+            gui_screen_exit(screen, GUI_SCREEN_RESULT_BACK);
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_RETURN:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+        case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS:
+            start_selected_app(selected_app(screen));
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_F2:
+            if (install_app_flow(display_get_buffer(), get_theme())) {
+                message_dialog(get_icon(ICON_USB), "Success", "App installed on radio", "OK");
+            }
+            break;
+        case BSP_INPUT_NAVIGATION_KEY_SELECT:
+        case BSP_INPUT_NAVIGATION_KEY_F5:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_Y:
+            remove_selected_app(selected_app(screen));
+            break;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+    gui_screen_exit(screen, RADIO_APPS_RESULT_RELOAD);
+    return GUI_SCREEN_INPUT_REDRAW;
 }
 
 void menu_radio_apps(void) {
     gui_theme_t* theme  = get_theme();
     pax_buf_t*   buffer = display_get_buffer();
 
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
     if (radio_badgelink_protocol_client_connect() != ESP_OK) {
         message_dialog(get_icon(ICON_ERROR), "Error", "Failed to connect to radio", "OK");
         return;
     }
 
-    bool   exit           = false;
+    gui_element_icontext_t footer_left[] = {
+        {get_icon(ICON_ESC), "/"},
+        {get_icon(ICON_F1), "Back"},
+        {get_icon(ICON_F2), "Install"},
+        {get_icon(ICON_F5), "Remove"},
+    };
+
     size_t saved_position = 0;
-    while (!exit) {
+    int    result         = RADIO_APPS_RESULT_RELOAD;
+    while (result == RADIO_APPS_RESULT_RELOAD) {
         uint32_t  app_count = 0;
         esp_err_t res       = radio_badgelink_protocol_client_appfs_list(s_apps, RADIO_APPS_MAX, &app_count);
         if (res != ESP_OK) {
@@ -292,75 +320,44 @@ void menu_radio_apps(void) {
                 menu_set_right_aligned_text(&menu, item_position, right_text);
             }
         }
-
         if (saved_position >= menu_get_length(&menu) && menu_get_length(&menu) > 0) {
             saved_position = menu_get_length(&menu) - 1;
         }
         menu_set_position(&menu, saved_position);
-
-        pax_vec2_t position = menu_calc_position(buffer, theme);
-
-        render(buffer, theme, &menu, position, false, true);
-        bool refresh = false;
-        while (!refresh) {
-            bsp_input_event_t event;
-            if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(1000)) == pdTRUE) {
-                switch (event.type) {
-                    case INPUT_EVENT_TYPE_NAVIGATION: {
-                        if (event.args_navigation.state) {
-                            switch (event.args_navigation.key) {
-                                case BSP_INPUT_NAVIGATION_KEY_ESC:
-                                case BSP_INPUT_NAVIGATION_KEY_F1:
-                                case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                                case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                    menu_free(&menu);
-                                    return;
-                                case BSP_INPUT_NAVIGATION_KEY_UP:
-                                    menu_navigate_previous(&menu);
-                                    render(buffer, theme, &menu, position, true, false);
-                                    break;
-                                case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                    menu_navigate_next(&menu);
-                                    render(buffer, theme, &menu, position, true, false);
-                                    break;
-                                case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                                case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                                case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                    void* arg = menu_get_callback_args(&menu, menu_get_position(&menu));
-                                    start_selected_app((badgelink_AppfsMetadata*)arg);
-                                    refresh = true;
-                                    break;
-                                }
-                                case BSP_INPUT_NAVIGATION_KEY_F2: {
-                                    bool installed = install_app_flow(buffer, theme);
-                                    if (installed) {
-                                        message_dialog(get_icon(ICON_USB), "Success", "App installed on radio", "OK");
-                                    }
-                                    refresh = true;
-                                    break;
-                                }
-                                case BSP_INPUT_NAVIGATION_KEY_SELECT:
-                                case BSP_INPUT_NAVIGATION_KEY_F5:
-                                case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_Y: {
-                                    void* arg = menu_get_callback_args(&menu, menu_get_position(&menu));
-                                    remove_selected_app((badgelink_AppfsMetadata*)arg);
-                                    refresh = true;
-                                    break;
-                                }
-                                default:
-                                    break;
-                            }
-                        }
-                        break;
-                    }
-                    default:
-                        break;
-                }
-            } else {
-                render(buffer, theme, &menu, position, true, true);
-            }
-        }
-        saved_position = menu_get_position(&menu);
+        pgui_elem_t* list = gui_menu_build(&menu, false);
         menu_free(&menu);
+        if (list == NULL) {
+            return;
+        }
+
+        // The usage is read once per list (the old screen read it from the radio every second)
+        char              footer_right_text[32] = "Radio AppFS";
+        badgelink_FsUsage usage                 = {0};
+        if (radio_badgelink_protocol_client_appfs_usage(&usage) == ESP_OK && usage.size > 0) {
+            snprintf(footer_right_text, sizeof(footer_right_text), "Radio AppFS: %u%%",
+                     (unsigned)(100 - ((usage.size - usage.used) * 100 / usage.size)));
+        }
+        gui_element_icontext_t footer_right[] = {{NULL, footer_right_text}};
+
+        radio_apps_screen_t state = {
+            .position = menu_calc_position(buffer, theme),
+        };
+        gui_screen_t screen = {
+            .root               = list,
+            .header             = ((gui_element_icontext_t[]){{get_icon(ICON_USB), "Radio apps"}}),
+            .header_count       = 1,
+            .footer_left        = footer_left,
+            .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+            .footer_right       = footer_right,
+            .footer_right_count = 1,
+            .home_is_back       = true,
+            .on_input           = on_input,
+            .on_draw            = on_draw,
+            .user_ctx           = &state,
+        };
+        result = gui_screen_run(&screen);
+
+        saved_position = app_count > 0 ? (size_t)pgui_get_selection(list) : 0;
+        pgui_delete_recursive(list);
     }
 }

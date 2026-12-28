@@ -1,0 +1,21 @@
+# Owner form: birthday day and month with the joystick, and A to step up
+devices mch2022 kami
+key right
+key right
+key right
+key gamepad_a
+key gamepad_a
+key down
+shot day_selected
+key gamepad_a
+shot day_2
+key left
+key left
+shot day_at_minimum
+key down
+key right
+key gamepad_a
+shot march
+key gamepad_b
+key gamepad_a
+shot reopened

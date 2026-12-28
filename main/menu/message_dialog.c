@@ -10,8 +10,10 @@
 #include "common/theme.h"
 #include "esp_wifi.h"
 #include "esp_wifi_types_generic.h"
-#include "freertos/idf_additions.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "gui_element_icontext.h"
+#include "gui_elements.h"
 #include "gui_element_progressbar.h"
 #include "gui_screen.h"
 #include "gui_style.h"
@@ -66,7 +68,9 @@ static gui_element_icontext_t battery_indicator(bsp_power_battery_information_t*
     }
 #endif
 
-    snprintf(percentage_buffer, sizeof(percentage_buffer), "%3u%%", (uint8_t)information->remaining_percentage);
+    if (HEADER_ICON_TEXT) {
+        snprintf(percentage_buffer, sizeof(percentage_buffer), "%3u%%", (uint8_t)information->remaining_percentage);
+    }
     if (information->remaining_percentage >= 98) {
         return (gui_element_icontext_t){get_icon(ICON_BATTERY_FULL), percentage_buffer};
     }
@@ -106,7 +110,8 @@ static wifi_ap_record_t connected_ap = {0};
 static gui_element_icontext_t wifi_indicator(void) {
     bool              radio_initialized = wifi_stack_get_initialized();
     wifi_mode_t       mode              = WIFI_MODE_NULL;
-    bsp_radio_state_t state;
+    // A BSP that can't report the radio state (mch2022) leaves it unset: assume the radio is running
+    bsp_radio_state_t state             = BSP_POWER_RADIO_STATE_APPLICATION;
     bsp_power_get_radio_state(&state);
     switch (state) {
         case BSP_POWER_RADIO_STATE_OFF:
@@ -116,7 +121,7 @@ static gui_element_icontext_t wifi_indicator(void) {
         case BSP_POWER_RADIO_STATE_APPLICATION:
         default:
             if (radio_initialized && esp_wifi_get_mode(&mode) == ESP_OK) {
-                bool show_text = pax_buf_get_width(display_get_buffer()) > 400;
+                bool show_text = HEADER_ICON_TEXT && pax_buf_get_width(display_get_buffer()) > 400;
                 if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
                     if (wifi_connection_is_connected() && esp_wifi_sta_get_ap_info(&connected_ap) == ESP_OK) {
                         pax_buf_t* icon = get_icon(ICON_WIFI_0_BAR);
@@ -208,8 +213,9 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, pax_vec2_t position, p
                                      0);
     }
     if (!partial) {
-        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, 16, position.x0,
-                      position.y0 + 18 * 0, message);
+        float size = theme->footer.text_font->default_size;
+        gui_draw_text_wrapped(buffer, theme->palette.color_foreground, theme->footer.text_font, size, size,
+                              position, message);
     }
     display_blit_buffer(buffer);
 }
@@ -361,7 +367,7 @@ void busy_dialog(pax_buf_t* icon, const char* title, const char* message, bool h
     render_base_screen_statusbar(buffer, theme, true, header, true, ((gui_element_icontext_t[]){{icon, (char*)title}}),
                                  1, NULL, 0, NULL, 0);
 
-    pax_center_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 24,
+    pax_center_text(buffer, theme->palette.color_foreground, theme->menu.text_font, theme->menu.text_font->default_size,
                     pax_buf_get_width(buffer) / 2.0f, (pax_buf_get_height(buffer) - 24) / 2.0f, message);
 
     display_blit_buffer(buffer);
@@ -378,7 +384,7 @@ void progress_dialog(pax_buf_t* icon, const char* title, const char* message, ui
     render_base_screen_statusbar(buffer, theme, true, header, true, ((gui_element_icontext_t[]){{icon, (char*)title}}),
                                  1, NULL, 0, NULL, 0);
 
-    pax_center_text(buffer, theme->palette.color_foreground, theme->menu.text_font, 24,
+    pax_center_text(buffer, theme->palette.color_foreground, theme->menu.text_font, theme->menu.text_font->default_size,
                     pax_buf_get_width(buffer) / 2.0f, (pax_buf_get_height(buffer) - 24) / 2.0f, message);
 
     gui_progressbar_draw(buffer, theme, 20,

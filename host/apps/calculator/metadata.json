@@ -1,0 +1,6 @@
+{
+    "name": "Calculator",
+    "description": "A calculator written in Python",
+    "version": "2.0",
+    "application": [{"type": "script", "interpreter": "python", "executable": "main.py", "targets": ["Tanmatsu", "MCH2022", "Kami", "Supercon 2025 badge", "ESP32-P4 Function EV board"]}]
+}

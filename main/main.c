@@ -39,6 +39,9 @@
 #include "esp_pm.h"
 #include "esp_system.h"
 #include "esp_vfs_fat.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
 #include "global_event_handler.h"
 #include "gui_element_footer.h"
 #include "gui_element_header.h"
@@ -341,11 +344,11 @@ esp_err_t check_i2c_bus(void) {
             if (display_available) {
                 pax_buf_t* buffer = display_get_buffer();
                 pax_background(buffer, 0xFFFF0000);
-                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 0,
+                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 0,
                               "The internal I2C bus is not working!");
-                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 1,
+                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 1,
                               "Please remove add-on board, modifications and other plugged in");
-                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 2,
+                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 2,
                               "devices and wires and power cycle the device.");
                 display_blit_buffer(buffer);
                 vTaskDelay(pdMS_TO_TICKS(3000));
@@ -358,13 +361,13 @@ esp_err_t check_i2c_bus(void) {
             pax_buf_t* buffer = display_get_buffer();
             if (display_available) {
                 pax_background(buffer, 0xFFFF0000);
-                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 0,
+                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 0,
                               "Audio codec and orientation sensor not detected");
-                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 1,
+                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 1,
                               "This could indicate a hardware issue.");
-                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 2,
+                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 2,
                               "Please power cycle the device, if that does not");
-                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 3, "help please contact support.");
+                pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 3, "help please contact support.");
                 display_blit_buffer(buffer);
                 vTaskDelay(pdMS_TO_TICKS(3000));
             }
@@ -373,12 +376,12 @@ esp_err_t check_i2c_bus(void) {
         if (display_available) {
             pax_buf_t* buffer = display_get_buffer();
             pax_background(buffer, 0xFFFF0000);
-            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 0, "Audio codec not detected");
-            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 1,
+            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 0, "Audio codec not detected");
+            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 1,
                           "This could indicate a hardware issue.");
-            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 2,
+            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 2,
                           "Please power cycle the device, if that does not");
-            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 3, "help please contact support.");
+            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 3, "help please contact support.");
             display_blit_buffer(buffer);
             vTaskDelay(pdMS_TO_TICKS(3000));
         }
@@ -386,12 +389,12 @@ esp_err_t check_i2c_bus(void) {
         if (display_available) {
             pax_buf_t* buffer = display_get_buffer();
             pax_background(buffer, 0xFFFF0000);
-            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 0, "Orientation sensor does not respond");
-            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 1,
+            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 0, "Orientation sensor does not respond");
+            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 1,
                           "This could indicate a hardware issue.");
-            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 2,
+            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 2,
                           "Please power cycle the device, if that does not");
-            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 18 * 3, "help please contact support.");
+            pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 18 * 3, "help please contact support.");
             display_blit_buffer(buffer);
             vTaskDelay(pdMS_TO_TICKS(3000));
         }
@@ -410,6 +413,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(res);
 
     // Initialize theme struct
+    nvs_settings_erase_legacy_theme();  // The fixed list of themes of older versions
     theme_initialize();
 
     // Initialize the Board Support Package
@@ -560,7 +564,7 @@ void app_main(void) {
         ESP_LOGE(TAG, "Failed to initialize AppFS: %s", esp_err_to_name(res));
         pax_buf_t* buffer = display_get_buffer();
         pax_background(buffer, 0xFFFF0000);
-        pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 0, 0, "Failed to initialize app filesystem");
+        pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 0, 0, "Failed to initialize app filesystem");
         display_blit_buffer(buffer);
         return;
     }

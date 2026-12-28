@@ -9,7 +9,7 @@ BADGELINKPORT ?= $(PORT)
 BADGELINK_CONN := $(if $(BADGELINKPORT),$(if $(findstring :,$(BADGELINKPORT)),--tcp $(BADGELINKPORT),--port $(BADGELINKPORT)),)
 
 # Build parameters
-IDF_VERSION ?= v6.0.2
+IDF_VERSION ?= v6.1.1
 BUILD ?= build/$(DEVICE)
 FAT ?= 0
 SDKCONFIG_DEFAULTS ?= sdkconfigs/general;sdkconfigs/$(DEVICE)
@@ -47,8 +47,6 @@ else ifeq ($(DEVICE), hackaday2025)
 IDF_TARGET ?= esp32s3
 else ifeq ($(DEVICE), cdc-badge)
 IDF_TARGET ?= esp32s3
-else ifeq ($(DEVICE), linux)
-IDF_TARGET ?= linux
 else
 $(error "Unknown device")
 IDF_TARGET ?= esp32
@@ -306,6 +304,58 @@ main/fat/icons/%.png: main/static/icons/%.svg
 	mkdir -p main/fat/icons
 	tools/convert.sh $< $@
 	
+# PC build of the launcher GUI (see host/README.md). Uses the sdkconfig.h and managed components of the
+# device build, so the device is configured first if it has not been built yet.
+
+HOST_BUILD ?= build/host-$(DEVICE)
+
+.PHONY: host
+host:
+	# The host build uses the device build's sdkconfig and managed components. The component manager keeps only the
+	# components of the last configured device in managed_components/, so reconfigure if any of ours is missing.
+	if [ ! -f "$(BUILD)/config/sdkconfig.h" ] || ! python3 -c 'import json, os, sys; \
+		sys.exit(not all(os.path.isdir(p) for p in json.load(open(sys.argv[1]))["build_component_paths"]))' \
+		"$(BUILD)/project_description.json" 2>/dev/null; then $(MAKE) reconfigure; fi
+	cmake -S host -B "$(HOST_BUILD)" -DDEVICE=$(DEVICE) >/dev/null
+	cmake --build "$(HOST_BUILD)" --parallel
+
+# Run the GUI tests: compare screenshots with the reference images in host/golden/<device>/
+.PHONY: gui-test
+gui-test: host
+	cd "$(HOST_BUILD)" && ctest --output-on-failure
+
+# Write new reference images for every screenshot that differs. Look at them before committing.
+.PHONY: gui-test-update
+gui-test-update: host
+	for script in host/tests/*.txt; do \
+		name=$$(basename "$$script" .txt); \
+		"$(HOST_BUILD)/gui_test" --update --reference "host/golden/$(DEVICE)/$$name" \
+			--output "$(HOST_BUILD)/gui-test/$$name" "$$script" || [ $$? -eq 77 ] || exit 1; \
+	done
+
+# Run the launcher in a window (needs SDL2). SIM_ARGS="--fresh" starts from a clean file system and NVS.
+.PHONY: sim
+sim: host
+	if [ ! -x "$(HOST_BUILD)/sim" ]; then echo "The simulator needs SDL2: install it and run 'make sim' again"; exit 1; fi
+	"$(HOST_BUILD)/sim" --root "$(HOST_BUILD)/sim-root" $(SIM_ARGS)
+
+# Screenshots of the GUI on a connected device, over BadgeLink (see tools/gui_snapshots.py): replays the GUI test
+# scripts. Capture a set before a change and one after, then compare them:
+#   make gui-snapshots SNAPSHOTS=build/gui-snapshots/before
+#   make gui-snapshots SNAPSHOTS=build/gui-snapshots/after
+#   make gui-snapshots-compare REFERENCE=build/gui-snapshots/before SNAPSHOTS=build/gui-snapshots/after
+SNAPSHOTS ?= build/gui-snapshots/$(DEVICE)
+BADGELINK_PYTHON := managed_components/badgeteam__badgelink/tools/.venv/bin/python
+
+.PHONY: gui-snapshots
+gui-snapshots:
+	if [ ! -x "$(BADGELINK_PYTHON)" ]; then $(MAKE) badgelink; fi
+	"$(BADGELINK_PYTHON)" tools/gui_snapshots.py capture --out "$(SNAPSHOTS)" --port "$(PORT)" --device "$(DEVICE)"
+
+.PHONY: gui-snapshots-compare
+gui-snapshots-compare:
+	python3 tools/gui_snapshots.py compare "$(REFERENCE)" "$(SNAPSHOTS)"
+
 # Build all targets
 .PHONY: buildall
 buildall:

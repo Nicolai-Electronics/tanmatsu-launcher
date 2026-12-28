@@ -9,7 +9,9 @@
 #include "gui_style.h"
 #include "icons.h"
 #include "lora.h"
+#include "gui_elements.h"
 #include "menu/menu_helpers.h"
+#include "menu/screen_run.h"
 #include "menu/message_dialog.h"
 #include "nvs_settings_lora.h"
 #include "pax_gfx.h"
@@ -22,50 +24,46 @@ static const char TAG[] = "LoRa information menu";
 extern lora_handle_t* lora_get_handle(void);
 
 #if defined(GAMEPAD_UI)
-#define FOOTER_LEFT \
-    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_SELECT " Store offset"}}), 2
+#define FOOTER_LEFT_ITEMS \
+    ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}, {NULL, MCH2022_SYM_SELECT " Store offset"}})
+#define FOOTER_LEFT_COUNT 2
 #else
-#define FOOTER_LEFT                                                                                    \
-    ((gui_element_icontext_t[]){                                                                       \
-        {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}, {get_icon(ICON_F4), "Store offset"}}), \
-        3
+#define FOOTER_LEFT_ITEMS \
+    ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}, {get_icon(ICON_F4), "Store offset"}})
+#define FOOTER_LEFT_COUNT 3
 #endif
-#define FOOTER_RIGHT NULL, 0
 #define TEXT_FONT    pax_font_sky_mono
 #define TEXT_SIZE    18
 
-static void render(bool partial, bool icons, size_t num_packets, lora_protocol_lora_packet_t* packets,
-                   float frequency_error, float frequency_error_avg, float applied_frequency_offset) {
-    pax_buf_t*   buffer = display_get_buffer();
-    gui_theme_t* theme  = get_theme();
+#define NUM_PACKETS 10
 
-    pax_vec2_t position = menu_calc_position(buffer, theme);
+typedef struct {
+    lora_protocol_lora_packet_t packets[NUM_PACKETS];  // The last one receives
+    float                       frequency_error;
+    float                       frequency_error_avg;
+    float                       applied_frequency_offset;
+} lora_screen_state_t;
 
-    render_base_screen_statusbar(buffer, theme, true, true, true,
-                                 ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa information"}}), 1,
-                                 FOOTER_LEFT, FOOTER_RIGHT);
-
+// All lines: status, configuration, errors (red) and the last received packets (half size, half pitch)
+static void fill(pgui_elem_t* text, size_t num_packets, lora_protocol_lora_packet_t* packets, float frequency_error,
+                 float frequency_error_avg, float applied_frequency_offset) {
+    gui_text_clear(text);
     char text_buffer[256];
-    int  line = 0;
 
     lora_protocol_status_params_t status = {0};
     esp_err_t                     res    = lora_get_status(lora_get_handle(), &status);
     if (res != ESP_OK) {
         ESP_LOGE(TAG, "Failed to read LoRa radio status: %s", esp_err_to_name(res));
         snprintf(text_buffer, sizeof(text_buffer), "Failed to read LoRa radio status");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "%s", esp_err_to_name(res));
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     } else {
         snprintf(text_buffer, sizeof(text_buffer), "Radio identification: %s", status.version_string);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Radio type:           %s",
                  status.chip_type == LORA_PROTOCOL_CHIP_SX1268 ? "SX1268 (410 - 493 MHz)" : "SX1262 (850 - 930 MHz)");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     }
 
     lora_protocol_mode_t mode = LORA_PROTOCOL_MODE_UNKNOWN;
@@ -73,11 +71,9 @@ static void render(bool partial, bool icons, size_t num_packets, lora_protocol_l
     if (res != ESP_OK) {
         ESP_LOGE(TAG, "Failed to get LoRa mode: %s", esp_err_to_name(res));
         snprintf(text_buffer, sizeof(text_buffer), "Failed to get LoRa mode");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "%s", esp_err_to_name(res));
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     } else {
         snprintf(text_buffer, sizeof(text_buffer), "Current mode:         %s",
                  mode == LORA_PROTOCOL_MODE_STANDBY_RC     ? "Standby (RC)"
@@ -86,8 +82,7 @@ static void render(bool partial, bool icons, size_t num_packets, lora_protocol_l
                  : mode == LORA_PROTOCOL_MODE_TX           ? "TX"
                  : mode == LORA_PROTOCOL_MODE_RX           ? "RX"
                                                            : "Unknown");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     }
 
     lora_protocol_config_params_t config = {0};
@@ -95,19 +90,15 @@ static void render(bool partial, bool icons, size_t num_packets, lora_protocol_l
     if (res != ESP_OK) {
         ESP_LOGE(TAG, "Failed to read LoRa radio config: %s", esp_err_to_name(res));
         snprintf(text_buffer, sizeof(text_buffer), "Failed to read LoRa radio config");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "%s", esp_err_to_name(res));
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     } else {
         snprintf(text_buffer, sizeof(text_buffer), "Frequency:            %.3f MHz",
                  (float)(config.frequency) / 1000000.0);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Spreading factor:     SF%d", config.spreading_factor);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         float bandwidth_float = config.bandwidth;
         if (config.bandwidth == 7) bandwidth_float = 7.8;
         if (config.bandwidth == 10) bandwidth_float = 10.4;
@@ -117,61 +108,47 @@ static void render(bool partial, bool icons, size_t num_packets, lora_protocol_l
         if (config.bandwidth == 41) bandwidth_float = 41.7;
         if (config.bandwidth == 62) bandwidth_float = 62.5;
         snprintf(text_buffer, sizeof(text_buffer), "Bandwidth:            %.1f kHz", bandwidth_float);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Coding rate:          4/%d", config.coding_rate);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Power:                %d dBm", config.power);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "CRC enabled:          %s", config.crc_enabled ? "Yes" : "No");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Invert IQ:            %s", config.invert_iq ? "Yes" : "No");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Low data rate opt. :  %s",
                  config.low_data_rate_optimization ? "Yes" : "No");
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Frequency error    :  %0.2f Hz (avg. %0.2f Hz)", frequency_error,
                  frequency_error_avg);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
         snprintf(text_buffer, sizeof(text_buffer), "Applied freq offset:  %0.2f Hz", applied_frequency_offset);
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, TEXT_SIZE, position.x0,
-                      position.y0 + (TEXT_SIZE + 2) * (line++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
 
+        gui_text_set_color(text, 0xFFFF0000);
         if (status.errors & SX126X_ERROR_RC64K_CALIB_ERR)
-            pax_draw_text(buffer, 0xFFFF0000, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), "RC64K calibration error");
+            gui_text_add_line(text, "RC64K calibration error");
         if (status.errors & SX126X_ERROR_RC13M_CALIB_ERR)
-            pax_draw_text(buffer, 0xFFFF0000, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), "RC13M calibration error");
+            gui_text_add_line(text, "RC13M calibration error");
         if (status.errors & SX126X_ERROR_PLL_CALIB_ERR)
-            pax_draw_text(buffer, 0xFFFF0000, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), "PLL calibration error");
+            gui_text_add_line(text, "PLL calibration error");
         if (status.errors & SX126X_ERROR_ADC_CALIB_ERR)
-            pax_draw_text(buffer, 0xFFFF0000, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), "ADC calibration error");
+            gui_text_add_line(text, "ADC calibration error");
         if (status.errors & SX126X_ERROR_IMG_CALIB_ERR)
-            pax_draw_text(buffer, 0xFFFF0000, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), "Image calibration error");
+            gui_text_add_line(text, "Image calibration error");
         if (status.errors & SX126X_XOSC_START_ERR)
-            pax_draw_text(buffer, 0xFFFF0000, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), "XOSC start error");
+            gui_text_add_line(text, "XOSC start error");
         if (status.errors & SX126X_PLL_LOCK_ERR)
-            pax_draw_text(buffer, 0xFFFF0000, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), "PLL lock error");
+            gui_text_add_line(text, "PLL lock error");
         if (status.errors & SX126X_PA_RAMP_ERR)
-            pax_draw_text(buffer, 0xFFFF0000, TEXT_FONT, TEXT_SIZE, position.x0,
-                          position.y0 + (TEXT_SIZE + 2) * (line++), "PA ramp error");
+            gui_text_add_line(text, "PA ramp error");
+        gui_text_set_color(text, 0);
     }
 
-    line++;
+    gui_text_add_blank(text);
 
-    int line2 = 0;
+    gui_text_set_style(text, TEXT_FONT, TEXT_SIZE / 2, TEXT_SIZE / 2);
 
     for (size_t i = 0; i < num_packets; i++) {
         lora_protocol_lora_packet_t* packet = &packets[i];
@@ -186,11 +163,8 @@ static void render(bool partial, bool icons, size_t num_packets, lora_protocol_l
             snprintf(text_buffer, sizeof(text_buffer), "(no data)");
         }
 
-        pax_draw_text(buffer, theme->palette.color_foreground, TEXT_FONT, (TEXT_SIZE / 2), position.x0,
-                      position.y0 + ((TEXT_SIZE) + 2) * (line) + (TEXT_SIZE / 2) * (line2++), text_buffer);
+        gui_text_add_line(text, "%s", text_buffer);
     }
-
-    display_blit_buffer(buffer);
 }
 
 void test_tx(void) {
@@ -213,74 +187,79 @@ static void store_offset(void) {
     message_dialog(get_icon(ICON_WORKSPACES), "LoRa information", "Frequency offset stored", "OK");
 }
 
-void menu_lora_information(void) {
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
-
-    lora_protocol_lora_packet_t lora_packets[10] = {0};
-
-    render(false, true, (sizeof(lora_packets) / sizeof(lora_protocol_lora_packet_t)) - 1, lora_packets, NAN, NAN, NAN);
-
-    float frequency_error          = 0;
-    float frequency_error_avg      = 0;
-    float applied_frequency_offset = 0;
-
-    lora_get_frequency_offset(lora_get_handle(), &frequency_error, &frequency_error_avg, &applied_frequency_offset);
-
-    while (1) {
-        bool received = false;
-        if (lora_receive_packet(lora_get_handle(),
-                                &lora_packets[sizeof(lora_packets) / sizeof(lora_protocol_lora_packet_t) - 1],
-                                0) == ESP_OK) {
-            for (size_t i = 1; i < sizeof(lora_packets) / sizeof(lora_protocol_lora_packet_t); i++) {
-                memcpy(&lora_packets[i - 1], &lora_packets[i], sizeof(lora_protocol_lora_packet_t));
-            }
-            lora_get_frequency_offset(lora_get_handle(), &frequency_error, &frequency_error_avg,
-                                      &applied_frequency_offset);
-            printf(
-                "Received LoRa packet: length: %d, frequency error: %0.2f (avg. %0.2f, applied offset: %0.2f), data: ",
-                lora_packets[sizeof(lora_packets) / sizeof(lora_protocol_lora_packet_t) - 1].length, frequency_error,
-                frequency_error_avg, applied_frequency_offset);
-            for (size_t j = 0;
-                 j < lora_packets[sizeof(lora_packets) / sizeof(lora_protocol_lora_packet_t) - 1].length &&
-                 j < sizeof(lora_packets[sizeof(lora_packets) / sizeof(lora_protocol_lora_packet_t) - 1].data);
-                 j++) {
-                printf("%02X", lora_packets[sizeof(lora_packets) / sizeof(lora_protocol_lora_packet_t) - 1].data[j]);
-            }
-            printf("\r\n");
-            received = true;
+// Takes in the received packets (the old loop polled once per event or timeout, and again right away after a packet),
+// then refills the lines; the whole screen is redrawn, as before
+static void poll_and_fill(gui_screen_t* screen) {
+    lora_screen_state_t* state = screen->user_ctx;
+    while (lora_receive_packet(lora_get_handle(), &state->packets[NUM_PACKETS - 1], 0) == ESP_OK) {
+        lora_protocol_lora_packet_t* packet = &state->packets[NUM_PACKETS - 1];
+        for (size_t i = 1; i < NUM_PACKETS; i++) {
+            memcpy(&state->packets[i - 1], &state->packets[i], sizeof(lora_protocol_lora_packet_t));
         }
-
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, received ? 0 : pdMS_TO_TICKS(1000)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_F4:
-                            case BSP_INPUT_NAVIGATION_KEY_SELECT:
-                                store_offset();
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_F6:
-                            case BSP_INPUT_NAVIGATION_KEY_MENU:
-                                test_tx();
-                                break;
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
+        lora_get_frequency_offset(lora_get_handle(), &state->frequency_error, &state->frequency_error_avg,
+                                  &state->applied_frequency_offset);
+        printf("Received LoRa packet: length: %d, frequency error: %0.2f (avg. %0.2f, applied offset: %0.2f), data: ",
+               packet->length, state->frequency_error, state->frequency_error_avg, state->applied_frequency_offset);
+        for (size_t j = 0; j < packet->length && j < sizeof(packet->data); j++) {
+            printf("%02X", packet->data[j]);
         }
-
-        render(true, true, (sizeof(lora_packets) / sizeof(lora_protocol_lora_packet_t)) - 1, lora_packets,
-               frequency_error, frequency_error_avg, applied_frequency_offset);
+        printf("\r\n");
     }
+    fill(screen->root, NUM_PACKETS - 1, state->packets, state->frequency_error, state->frequency_error_avg,
+         state->applied_frequency_offset);
+    gui_screen_request_redraw(screen);
+}
+
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    gui_screen_input_t result = GUI_SCREEN_INPUT_PASS;
+    if (event->type == INPUT_EVENT_TYPE_NAVIGATION && event->args_navigation.state) {
+        switch (event->args_navigation.key) {
+            case BSP_INPUT_NAVIGATION_KEY_F4:
+            case BSP_INPUT_NAVIGATION_KEY_SELECT:
+                store_offset();
+                result = GUI_SCREEN_INPUT_REDRAW;
+                break;
+            case BSP_INPUT_NAVIGATION_KEY_F6:
+            case BSP_INPUT_NAVIGATION_KEY_MENU:
+                test_tx();
+                result = GUI_SCREEN_INPUT_REDRAW;
+                break;
+            default:
+                break;
+        }
+    }
+    poll_and_fill(screen);  // After every event, as before
+    return result;
+}
+
+static void on_refresh(gui_screen_t* screen) {
+    poll_and_fill(screen);
+}
+
+void menu_lora_information(void) {
+    lora_screen_state_t state = {0};
+
+    pgui_elem_t* text = gui_text_new(TEXT_FONT, TEXT_SIZE, TEXT_SIZE + 2);
+    if (text == NULL) {
+        return;
+    }
+    // The first frame shows the frequency values as unknown, as before
+    fill(text, NUM_PACKETS - 1, state.packets, NAN, NAN, NAN);
+    lora_get_frequency_offset(lora_get_handle(), &state.frequency_error, &state.frequency_error_avg,
+                              &state.applied_frequency_offset);
+
+    gui_screen_t screen = {
+        .root               = text,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_WORKSPACES), "LoRa information"}}),
+        .header_count       = 1,
+        .footer_left        = FOOTER_LEFT_ITEMS,
+        .footer_left_count  = FOOTER_LEFT_COUNT,
+        .footer_right       = NULL,
+        .footer_right_count = 0,
+        .on_input           = on_input,
+        .on_refresh         = on_refresh,
+        .user_ctx           = &state,
+    };
+    gui_screen_run(&screen);
+    pgui_delete(text);
 }

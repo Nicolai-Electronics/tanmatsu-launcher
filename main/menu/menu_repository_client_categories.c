@@ -11,11 +11,12 @@
 #include "device_settings.h"
 #include "esp_log.h"
 #include "filesystem_utils.h"
-#include "gui_menu.h"
+#include "gui_elements.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
+#include "menu/screen_run.h"
 #include "menu_repository_client.h"
 #include "message_dialog.h"
 #include "nvs_settings_repository.h"
@@ -23,27 +24,24 @@
 #include "repository_client.h"
 #include "wifi_connection.h"
 
-#if defined(GAMEPAD_UI)
-#define FOOTER_LEFT  ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_B " Back"}}), 1
-#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, MCH2022_SYM_A " Select"}}), 1
-#else
-#define FOOTER_LEFT  ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
-#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1
-#endif
-
 extern bool wifi_stack_get_initialized(void);
 
 static const char* TAG = "Repository client";
 
 repository_json_data_t categories = {0};
 
-static void populate_categories_list(menu_t* menu, cJSON* json_categories) {
-    menu_insert_item(menu, "All categories", NULL, NULL, -1);
+// Each item's userdata is its category as the API names it (NULL: all categories)
+static pgui_elem_t* create_categories_list(cJSON* json_categories) {
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return NULL;
+    }
+    pgui_child_append(list, gui_list_item_new("All categories", NULL));
 
     cJSON* entry_obj;
     if (!cJSON_IsArray(json_categories)) {
         ESP_LOGE(TAG, "Result from server was not an array");
-        return;
+        return list;
     }
     cJSON_ArrayForEach(entry_obj, json_categories) {
         if (!cJSON_IsString(entry_obj)) {
@@ -65,57 +63,51 @@ static void populate_categories_list(menu_t* menu, cJSON* json_categories) {
             }
         }
 
-        menu_insert_item(menu, label, NULL, (void*)category, -1);
+        pgui_elem_t* item = gui_list_item_new(label, NULL);
+        if (item != NULL) {
+            pgui_set_userdata(item, category);
+            pgui_child_append(list, item);
+        }
     }
+    return list;
 }
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, const char* server, bool partial, bool icons) {
-    pax_vec2_t position = menu_calc_position(buffer, theme);
-    if (!partial || icons) {
-        char server_info[160];
-        snprintf(server_info, sizeof(server_info), "Server: %s", server);
+#define CATEGORIES_RESULT_OPEN 1  // Leave the screen to show the projects of the selected category
 
-        char* header_title = "Repository";
-
-#if defined(GAMEPAD_UI)
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}), 1,
-                                     FOOTER_LEFT, FOOTER_RIGHT);
-#else
-        {
-            gui_element_icontext_t footer_left[5];
-            int                    footer_left_count = 0;
-            footer_left[footer_left_count++]         = (gui_element_icontext_t){get_icon(ICON_ESC), "/"};
-            footer_left[footer_left_count++]         = (gui_element_icontext_t){get_icon(ICON_F1), "Back"};
-
-            render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                         ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}), 1,
-                                         footer_left, footer_left_count,
-                                         ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Load projects"}}), 1);
-        }
-#endif
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
     }
-    menu_render(buffer, menu, position, theme, partial);
-    display_blit_buffer(buffer);
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_ESC:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            gui_screen_exit(screen, GUI_SCREEN_RESULT_BACK);
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_RETURN:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+        case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS:
+            gui_screen_exit(screen, CATEGORIES_RESULT_OPEN);
+            return GUI_SCREEN_INPUT_HANDLED;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
 }
 
 void menu_repository_client_categories(void) {
-    pax_buf_t*   buffer = display_get_buffer();
-    gui_theme_t* theme  = get_theme();
-
     busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Connecting to WiFi...", true);
 
     if (!wifi_stack_get_initialized()) {
         ESP_LOGE(TAG, "WiFi stack not initialized");
-        message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", "WiFi stack not initialized", "Quit");
+        message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
+                       "WiFi stack not initialized", "Quit");
         return;
     }
 
     if (!wifi_connection_is_connected()) {
         if (wifi_connect_try_all() != ESP_OK) {
             ESP_LOGE(TAG, "Not connected to WiFi");
-            message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", "Failed to connect to WiFi network",
-                           "Quit");
+            message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
+                           "Failed to connect to WiFi network", "Quit");
             return;
         }
     }
@@ -130,61 +122,48 @@ void menu_repository_client_categories(void) {
         ESP_LOGE(TAG, "Failed to load categories (result=%d)", result);
         char msg[192];
         repository_describe_load_failure(msg, sizeof(msg), "categories", result);
-        message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", msg, "Quit");
+        message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"), msg, "Quit");
         return;
     }
 
     busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Rendering list of categories...", true);
 
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
+#if defined(GAMEPAD_UI)
+    static gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
+    static gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#else
+    gui_element_icontext_t        footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
+    static gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ⏎ Load projects"}};
+#endif
 
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    populate_categories_list(&menu, categories.json);
-
-    render(buffer, theme, &menu, server, false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                free_repository_data_json(&categories);
-                                menu_free(&menu);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, server, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, server, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                size_t pos = menu_get_position(&menu);
-                                menu_repository_client(menu_get_callback_args(&menu, pos));
-                                render(buffer, theme, &menu, server, false, true);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(buffer, theme, &menu, server, true, true);
+    size_t position = 0;
+    while (true) {
+        pgui_elem_t* list = create_categories_list(categories.json);
+        if (list == NULL) {
+            break;
         }
+        gui_container_select(list, position);
+
+        gui_screen_t screen = {
+            .root               = list,
+            .header             = ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), "Repository"}}),
+            .header_count       = 1,
+            .footer_left        = footer_left,
+            .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+            .footer_right       = footer_right,
+            .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+            .home_is_back       = true,
+            .on_input           = on_input,
+        };
+        int          screen_result = gui_screen_run(&screen);
+        pgui_elem_t* selected      = pgui_child_get(list, pgui_get_selection(list));
+        char*        category      = selected != NULL ? pgui_get_userdata(selected) : NULL;
+        position                   = pgui_get_selection(list);
+        pgui_delete_recursive(list);
+        if (screen_result != CATEGORIES_RESULT_OPEN) {
+            break;
+        }
+        menu_repository_client(category);
     }
+    free_repository_data_json(&categories);
 }

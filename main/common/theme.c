@@ -1,100 +1,49 @@
+#include "theme.h"
 #include "chakrapetchmedium.h"
+#include "common/display.h"
+#include "device_information.h"
 #include "gui_style.h"
 #include "nvs_settings.h"
 #include "nvs_settings_helpers.h"
 #include "pax_gfx.h"
 #include "rajdhani.h"
+#include "theme_derive.h"
+#include "theme_presets.h"
 #include "sdkconfig.h"
 
 gui_theme_t theme = {0};
 
-void theme_initialize(void) {
-    gui_palette_t palette = {
-        .color_foreground          = 0xFF340132,  // #340132
-        .color_background          = 0xFFEEEAEE,  // #EEEAEE
-        .color_active_foreground   = 0xFF340132,  // #340132
-        .color_active_background   = 0xFFFFFFFF,  // #FFFFFF
-        .color_highlight_primary   = 0xFF01BC99,  // #01BC99
-        .color_highlight_secondary = 0xFFFFCF53,  // #FFCF53
-        .color_highlight_tertiary  = 0xFFFF017F,  // #FF017F
-    };
-
-    theme_setting_t theme_setting = THEME_BLACK;
-    nvs_settings_get_theme(&theme_setting);
-
-    if (theme_setting == THEME_WHITE) {
-        palette.color_foreground          = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_background          = 0xFF000000;  // #000000
-        palette.color_active_foreground   = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_active_background   = 0xFF000000;  // #000000
-        palette.color_highlight_primary   = 0xFF71B7B4;  // #71B7B4
-        palette.color_highlight_secondary = 0xFFCFED58;  // #CFED58
-        palette.color_highlight_tertiary  = 0xFFFE6158;  // #FE6158
-    } else if (theme_setting == THEME_RED) {
-        palette.color_foreground          = 0xFFC62828;  // #C62828
-        palette.color_background          = 0xFFEEEAEE;  // #EEEAEE
-        palette.color_active_foreground   = 0xFFC62828;  // #C62828
-        palette.color_active_background   = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_highlight_primary   = 0xFF01BC99;  // #01BC99
-        palette.color_highlight_secondary = 0xFFFFCF53;  // #FFCF53
-        palette.color_highlight_tertiary  = 0xFFFF017F;  // #FF017F
-    } else if (theme_setting == THEME_BLUE) {
-        palette.color_foreground          = 0xFF283593;  // #283593
-        palette.color_background          = 0xFFEEEAEE;  // #EEEAEE
-        palette.color_active_foreground   = 0xFF283593;  // #283593
-        palette.color_active_background   = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_highlight_primary   = 0xFF01BC99;  // #01BC99
-        palette.color_highlight_secondary = 0xFFFFCF53;  // #FFCF53
-        palette.color_highlight_tertiary  = 0xFFFF017F;  // #FF017F
-    } else if (theme_setting == THEME_PURPLE) {
-        palette.color_foreground          = 0xFF6A1B9A;  // #6A1B9A
-        palette.color_background          = 0xFFEEEAEE;  // #EEEAEE
-        palette.color_active_foreground   = 0xFF6A1B9A;  // #6A1B9A
-        palette.color_active_background   = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_highlight_primary   = 0xFF01BC99;  // #01BC99
-        palette.color_highlight_secondary = 0xFFFFCF53;  // #FFCF53
-        palette.color_highlight_tertiary  = 0xFFFF017F;  // #FF017F
-    } else if (theme_setting == THEME_ORANGE) {
-        palette.color_foreground          = 0xFFEF6C00;  // #EF6C00
-        palette.color_background          = 0xFFEEEAEE;  // #EEEAEE
-        palette.color_active_foreground   = 0xFFEF6C00;  // #EF6C00
-        palette.color_active_background   = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_highlight_primary   = 0xFF01BC99;  // #01BC99
-        palette.color_highlight_secondary = 0xFFFFCF53;  // #FFCF53
-        palette.color_highlight_tertiary  = 0xFFFF017F;  // #FF017F
-    } else if (theme_setting == THEME_GREEN) {
-        palette.color_foreground          = 0xFF2E7D32;  // #2E7D32
-        palette.color_background          = 0xFFEEEAEE;  // #EEEAEE
-        palette.color_active_foreground   = 0xFF2E7D32;  // #2E7D32
-        palette.color_active_background   = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_highlight_primary   = 0xFF01BC99;  // #01BC99
-        palette.color_highlight_secondary = 0xFFFFCF53;  // #FFCF53
-        palette.color_highlight_tertiary  = 0xFFFF017F;  // #FF017F
-    } else if (theme_setting == THEME_YELLOW) {
-        palette.color_foreground          = 0xFFFFEB3B;  // #FFEB3B
-        palette.color_background          = 0xFF000000;  // #000000
-        palette.color_active_foreground   = 0xFFFFEB3B;  // #FFEB3B
-        palette.color_active_background   = 0xFF000000;  // #000000
-        palette.color_highlight_primary   = 0xFF01BC99;  // #01BC99
-        palette.color_highlight_secondary = 0xFFFFCF53;  // #FFCF53
-        palette.color_highlight_tertiary  = 0xFFFF017F;  // #FF017F
-    } else if (theme_setting == THEME_C_BLUE) {
-        palette.color_foreground          = 0xFF081fb8;  // #081fb8
-        palette.color_background          = 0xFFEEEAEE;  // #EEEAEE
-        palette.color_active_foreground   = 0xFF081fb8;  // #081fb8
-        palette.color_active_background   = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_highlight_primary   = 0xFF01BC99;  // #01BC99
-        palette.color_highlight_secondary = 0xFFFFCF53;  // #FFCF53
-        palette.color_highlight_tertiary  = 0xFFFF017F;  // #FF017F
-    } else if (theme_setting == THEME_C_RED) {
-        palette.color_foreground          = 0xFFCD1C33;  // #CD1C33
-        palette.color_background          = 0xFFEEEAEE;  // #EEEAEE
-        palette.color_active_foreground   = 0xFFCD1C33;  // #CD1C33
-        palette.color_active_background   = 0xFFFFFFFF;  // #FFFFFF
-        palette.color_highlight_primary   = 0xFF01BC99;  // #01BC99
-        palette.color_highlight_secondary = 0xFFFFCF53;  // #FFCF53
-        palette.color_highlight_tertiary  = 0xFFFF017F;  // #FF017F
+void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent) {
+    *out_base   = THEME_COLOR_BLACK;
+    *out_accent = THEME_COLOR_NONE;
+#if defined(CONFIG_BSP_TARGET_TANMATSU)
+    // Only Tanmatsu has the device identity (with the case color) in its eFuses
+    device_identity_t identity = {0};
+    if (read_device_identity(&identity) == ESP_OK) {
+        theme_default_from_identity(identity.color, out_base, out_accent);
     }
+#endif
+}
+
+void theme_get_input(theme_input_t* out) {
+    pax_col_t auto_base, auto_accent;
+    theme_get_automatic_colors(&auto_base, &auto_accent);
+    uint32_t base   = THEME_COLOR_NONE;
+    uint32_t accent = THEME_COLOR_NONE;
+    bool     dark   = false;
+    nvs_settings_get_theme_base(&base);
+    nvs_settings_get_theme_accent(&accent);
+    nvs_settings_get_theme_dark(&dark);
+    out->base   = base != THEME_COLOR_NONE ? base : auto_base;
+    out->accent = accent != THEME_COLOR_NONE ? accent : auto_accent;
+    out->dark   = dark && !display_is_epaper();  // E-paper is light only
+}
+
+void theme_initialize(void) {
+    gui_palette_t palette;
+    theme_input_t input;
+    theme_get_input(&input);
+    theme_derive(&input, &palette);
 
 #if defined(CONFIG_BSP_TARGET_KAMI)
     // Override for e-paper (red/black) devices
@@ -196,21 +145,22 @@ void theme_initialize(void) {
 #endif
 
 #if defined(CONFIG_BSP_TARGET_KAMI)
+    // The launcher font at its own size (16 px): no scaling, and it fits the 16 px header and footer
     theme.footer.height             = 16;
     theme.footer.vertical_margin    = 0;
     theme.footer.horizontal_margin  = 0;
-    theme.footer.text_height        = 14;
+    theme.footer.text_height        = 16;
     theme.footer.vertical_padding   = 0;
     theme.footer.horizontal_padding = 0;
-    theme.footer.text_font          = pax_font_saira_regular;
+    theme.footer.text_font          = &chakrapetchmedium;
 
     theme.header.height             = 16;
     theme.header.vertical_margin    = 0;
     theme.header.horizontal_margin  = 0;
-    theme.header.text_height        = 14;
+    theme.header.text_height        = 16;
     theme.header.vertical_padding   = 0;
     theme.header.horizontal_padding = 0;
-    theme.header.text_font          = pax_font_saira_regular;
+    theme.header.text_font          = &chakrapetchmedium;
 
     theme.menu.height                = 128 - 16 - 16;
     theme.menu.vertical_margin       = 0;
@@ -218,7 +168,7 @@ void theme_initialize(void) {
     theme.menu.text_height           = 16;
     theme.menu.vertical_padding      = 0;
     theme.menu.horizontal_padding    = 0;
-    theme.menu.text_font             = pax_font_saira_regular;
+    theme.menu.text_font             = &chakrapetchmedium;
     theme.menu.list_entry_height     = 32;
     theme.menu.grid_horizontal_count = 4;
     theme.menu.grid_vertical_count   = 2;
@@ -287,7 +237,7 @@ void theme_initialize(void) {
     theme.menu.height                = 240 - 32 - 16;
     theme.menu.vertical_margin       = 0;
     theme.menu.horizontal_margin     = 0;
-    theme.menu.text_height           = 16;
+    theme.menu.text_height           = 18;  // Saira Regular's own size
     theme.menu.vertical_padding      = 3;
     theme.menu.horizontal_padding    = 3;
     theme.menu.text_font             = pax_font_saira_regular;

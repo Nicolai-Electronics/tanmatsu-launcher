@@ -3,7 +3,8 @@
 #include "bsp/input.h"
 #include "common/display.h"
 #include "common/theme.h"
-#include "freertos/idf_additions.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/message_dialog.h"
@@ -22,9 +23,9 @@ typedef struct {
     bool                 pressed;
     bool                 was_pressed;
     bool                 changed;
-} key_t;
+} keyboard_test_key_t;
 
-key_t keys[] = {
+keyboard_test_key_t keys[] = {
     {.name = "ESC", .scancode = BSP_INPUT_SCANCODE_ESC, .pressed = false, .was_pressed = false, .changed = true},
     {.name = "F1", .scancode = BSP_INPUT_SCANCODE_F1, .pressed = false, .was_pressed = false, .changed = true},
     {.name = "F2", .scancode = BSP_INPUT_SCANCODE_F2, .pressed = false, .was_pressed = false, .changed = true},
@@ -140,13 +141,15 @@ key_t keys[] = {
      .changed     = true},
 };
 
+// The largest whole multiple of the font's own size that fits (at least the font's own size)
 static float fit_font_size(pax_font_t const* font, char const* text, float max_width, float max_height) {
-    float const default_size = 12.0f;
-    pax_vec2f   size         = pax_text_size(font, default_size, text);
-    if (size.x <= max_width && size.y <= max_height) {
-        return default_size;
+    float     size = font->default_size;
+    pax_vec2f dims = pax_text_size(font, size * 2, text);
+    while (dims.x <= max_width && dims.y <= max_height) {
+        size += font->default_size;
+        dims  = pax_text_size(font, size + font->default_size, text);
     }
-    return default_size * fminf(max_width / size.x, max_height / size.y);
+    return size;
 }
 
 static void draw_keyboard(void) {
@@ -202,7 +205,7 @@ void test_keyboard(void) {
 
     pax_buf_t* buffer = display_get_buffer();
     pax_background(buffer, 0xFF000000);
-    pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 16, 16, pax_buf_get_height(buffer) - 48,
+    pax_draw_text(buffer, 0xFFFFFFFF, pax_font_sky_mono, 18, 16, pax_buf_get_height(buffer) - 48,
                   "Press ESC and backspace simultaneously to exit");
 
     bool esc_pressed       = false;

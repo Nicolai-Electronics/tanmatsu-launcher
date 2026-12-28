@@ -13,26 +13,24 @@
 #include "device_settings.h"
 #include "esp_log.h"
 #include "filesystem_utils.h"
-#include "gui_menu.h"
+#include "gui_elements.h"
 #include "gui_style.h"
 #include "http_download.h"
 #include "icons.h"
 #include "mbedtls/base64.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
+#include "menu/screen_run.h"
 #include "menu_repository_client_project.h"
 #include "message_dialog.h"
 #include "nvs_settings.h"
 #include "nvs_settings_helpers.h"
-#include "pax_codecs.h"
 #include "pax_gfx.h"
 #include "pax_text.h"
 #include "pax_types.h"
 #include "repository_client.h"
 #include "wifi_connection.h"
 
-#define FOOTER_LEFT  ((gui_element_icontext_t[]){{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}}), 2
-#define FOOTER_RIGHT ((gui_element_icontext_t[]){{NULL, "↑ / ↓ | ⏎ Select"}}), 1
 
 extern bool wifi_stack_get_initialized(void);
 
@@ -40,17 +38,8 @@ static const char* TAG = "Repository client";
 
 repository_json_data_t projects = {0};
 
-#if defined(CONFIG_BSP_TARGET_KAMI)
-#define ICON_WIDTH        32
-#define ICON_HEIGHT       32
-#define ICON_BUFFER_SIZE  (ICON_WIDTH * ICON_HEIGHT * 4)  // 32x32 pixels, 2 bits per pixel
-#define ICON_COLOR_FORMAT PAX_BUF_2_PAL
-#else
-#define ICON_WIDTH        32
-#define ICON_HEIGHT       32
-#define ICON_BUFFER_SIZE  (ICON_WIDTH * ICON_HEIGHT * 4)  // 32x32 pixels, 4 bytes per pixel (ARGB8888)
-#define ICON_COLOR_FORMAT PAX_BUF_32_8888ARGB
-#endif
+#define ICON_WIDTH  32
+#define ICON_HEIGHT 32
 
 typedef enum {
     INSTALL_STATUS_NOT_INSTALLED = 0,
@@ -67,14 +56,14 @@ typedef struct {
     app_mgmt_location_t install_location;  // Where the app is installed (if applicable)
 } project_sort_entry_t;
 
+#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
 typedef enum {
     VIEW_MODE_APPS = 0,
-#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
     VIEW_MODE_PLUGINS,
-#endif
 } view_mode_t;
 
 static view_mode_t current_view_mode = VIEW_MODE_APPS;
+#endif
 
 // Check if a project's application type for the current device is "plugin".
 // Always defined: even when plugins are disabled we use it to filter plugin
@@ -212,7 +201,7 @@ static pax_buf_t* decode_base64_icon(const char* base64_data) {
         return NULL;
     }
 
-    if (!pax_decode_png_buf(icon, png_data, actual_len, ICON_COLOR_FORMAT, 0)) {
+    if (!display_image_decode_png_buf(icon, png_data, actual_len)) {
         free(icon);
         free(png_data);
         return NULL;
@@ -226,13 +215,12 @@ static pax_buf_t* decode_base64_icon(const char* base64_data) {
 static pax_buf_t* create_placeholder_icon(void) {
     pax_buf_t* icon = calloc(1, sizeof(pax_buf_t));
     if (icon == NULL) return NULL;
-    pax_buf_init(icon, NULL, ICON_WIDTH, ICON_HEIGHT, ICON_COLOR_FORMAT);
-    pax_background(icon, 0x00000000);
+    display_image_init(icon, ICON_WIDTH, ICON_HEIGHT);
     return icon;
 }
 
-// Parallel array of install status, indexed by menu position (after sorting).
-// Allocated in populate_project_list, freed by caller.
+// Parallel array of install status, indexed by list position (after sorting).
+// Allocated in create_project_list, freed by caller.
 static install_status_t*    project_statuses  = NULL;
 static app_mgmt_location_t* project_locations = NULL;
 static int*                 project_indices   = NULL;
@@ -367,7 +355,7 @@ static void load_all_icons(cJSON* json_projects) {
                     size_t   png_size = 0;
                     if (http_session_download_ram(session, url, &png_data, &png_size) && png_data != NULL) {
                         pax_buf_t* icon = calloc(1, sizeof(pax_buf_t));
-                        if (icon != NULL && pax_decode_png_buf(icon, png_data, png_size, ICON_COLOR_FORMAT, 0)) {
+                        if (icon != NULL && display_image_decode_png_buf(icon, png_data, png_size)) {
                             icon_cache[idx] = icon;
                         } else {
                             free(icon);
@@ -391,13 +379,18 @@ static void load_all_icons(cJSON* json_projects) {
     }
 }
 
-static void populate_project_list(menu_t* menu, cJSON* json_projects) {
+static pgui_elem_t* create_project_list(cJSON* json_projects) {
 #ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
     bool want_plugins = (current_view_mode == VIEW_MODE_PLUGINS);
 #else
     // When plugin support is disabled, never list plugins.
     bool want_plugins = false;
 #endif
+
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return NULL;
+    }
 
     // Count valid entries matching the current view mode
     int    total = 0;
@@ -413,12 +406,15 @@ static void populate_project_list(menu_t* menu, cJSON* json_projects) {
 
     if (total == 0) {
         free_project_info();
-        return;
+        return list;
     }
 
     // Collect entries for sorting
     project_sort_entry_t* sorted = malloc(sizeof(project_sort_entry_t) * total);
-    if (sorted == NULL) return;
+    if (sorted == NULL) {
+        free_project_info();
+        return list;
+    }
 
     int i   = 0;
     int idx = 0;
@@ -474,13 +470,18 @@ static void populate_project_list(menu_t* menu, cJSON* json_projects) {
 
     qsort(sorted, i, sizeof(project_sort_entry_t), compare_projects_by_name);
 
-    // Save status info in parallel arrays (indexed by menu position after sort)
+    // Save status info in parallel arrays (indexed by list position after sort)
     free_project_info();
     project_statuses  = malloc(sizeof(install_status_t) * i);
     project_locations = malloc(sizeof(app_mgmt_location_t) * i);
     project_indices   = malloc(sizeof(int) * i);
-    project_count     = i;
-    has_updates       = false;
+    if (project_statuses == NULL || project_locations == NULL || project_indices == NULL) {
+        free_project_info();
+        free(sorted);
+        return list;
+    }
+    project_count = i;
+    has_updates   = false;
 
     for (int j = 0; j < i; j++) {
         const char* prefix;
@@ -498,18 +499,15 @@ static void populate_project_list(menu_t* menu, cJSON* json_projects) {
         }
         char label[128];
         snprintf(label, sizeof(label), "%s %s", prefix, sorted[j].name);
-        if (sorted[j].icon != NULL) {
-            menu_insert_item_icon(menu, label, NULL, (void*)sorted[j].index, -1, sorted[j].icon);
-        } else {
-            menu_insert_item(menu, label, NULL, (void*)sorted[j].index, -1);
-        }
+        pgui_child_append(list, gui_list_item_new(label, sorted[j].icon));
 
-        if (project_statuses) project_statuses[j] = sorted[j].status;
-        if (project_locations) project_locations[j] = sorted[j].install_location;
-        if (project_indices) project_indices[j] = sorted[j].index;
+        project_statuses[j]  = sorted[j].status;
+        project_locations[j] = sorted[j].install_location;
+        project_indices[j]   = sorted[j].index;
     }
 
     free(sorted);
+    return list;
 }
 
 static void download_callback(size_t download_position, size_t file_size, const char* status_text) {
@@ -523,108 +521,263 @@ static void download_callback(size_t download_position, size_t file_size, const 
     progress_dialog(get_icon(ICON_DOWNLOADING), "Downloading", text, percentage, true);
 }
 
-static install_status_t previous_render_status = INSTALL_STATUS_NOT_INSTALLED;
+// What the list screen leaves for: the action runs after the screen loop has returned, at a shallow stack depth (an
+// install has its own HTTPS/TLS handshake; see menu_repository_client_project.h)
+typedef enum {
+    LIST_RESULT_OPEN = 1,     // Accept: install, update or re-install the selected project
+    LIST_RESULT_DELETE,       // F5 / Select: delete the selected project
+    LIST_RESULT_UPDATE_ALL,   // F6 / Start: update every project with an update
+    LIST_RESULT_TOGGLE_VIEW,  // F2: switch between apps and plugins
+} list_result_t;
 
-static void render(pax_buf_t* buffer, gui_theme_t* theme, menu_t* menu, const char* server, bool partial, bool icons) {
-    pax_vec2_t position = menu_calc_position(buffer, theme);
+typedef struct {
+    // The footer for the selected project, in two copies: a changed footer goes into the other copy, and pointing the
+    // screen at it redraws the whole screen (as the old code did when the selected project's status changed)
+    gui_element_icontext_t footer_left[2][5];
+    size_t                 footer_left_count[2];
+    char                   footer_right_text[2][64];
+    gui_element_icontext_t footer_right[2][1];
+    int                    footer_current;
+} list_screen_t;
 
-    // Check if footer needs redrawing due to status change of selected item
-    install_status_t current_status = INSTALL_STATUS_NOT_INSTALLED;
-    size_t           pos            = menu_get_position(menu);
+static install_status_t selected_status(gui_screen_t* screen) {
+    size_t pos = pgui_get_selection(screen->root);
     if (pos < (size_t)project_count && project_statuses != NULL) {
-        current_status = project_statuses[pos];
+        return project_statuses[pos];
     }
-    if (current_status != previous_render_status) {
-        previous_render_status = current_status;
-        partial                = false;
-    }
+    return INSTALL_STATUS_NOT_INSTALLED;
+}
 
-    if (!partial || icons) {
+static void build_footer(list_screen_t* state, int slot, install_status_t status) {
+    bool is_installed             = status == INSTALL_STATUS_INSTALLED || status == INSTALL_STATUS_UPDATE_AVAILABLE;
+    gui_element_icontext_t* left  = state->footer_left[slot];
+    size_t                  count = 0;
+    const char*             action_text;
 #if defined(GAMEPAD_UI)
-        gui_element_icontext_t footer_left[2];
-        int                    footer_left_count = 0;
-        footer_left[footer_left_count++]         = (gui_element_icontext_t){NULL, MCH2022_SYM_B " Back"};
-        bool is_installed =
-            (current_status == INSTALL_STATUS_INSTALLED || current_status == INSTALL_STATUS_UPDATE_AVAILABLE);
-        if (is_installed) {
-            footer_left[footer_left_count++] = (gui_element_icontext_t){NULL, MCH2022_SYM_SELECT " Remove"};
-        }
-        const char* action_text;
-        switch (current_status) {
-            case INSTALL_STATUS_UPDATE_AVAILABLE:
-                action_text = MCH2022_SYM_A " Update";
-                break;
-            case INSTALL_STATUS_INSTALLED:
-                action_text = MCH2022_SYM_A " Re-Install";
-                break;
-            default:
-                action_text = MCH2022_SYM_A " Install";
-                break;
-        }
-        char* header_title = "Repository";
-        render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                     ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}), 1,
-                                     footer_left, footer_left_count,
-                                     ((gui_element_icontext_t[]){{NULL, (char*)action_text}}), 1);
-#else
-        // Determine action text based on selected item's install status
-        const char* action_text;
-        switch (current_status) {
-            case INSTALL_STATUS_UPDATE_AVAILABLE:
-                action_text = "⏎ Update";
-                break;
-            case INSTALL_STATUS_INSTALLED:
-                action_text = "⏎ Re-Install";
-                break;
-            default:
-                action_text = "⏎ Install";
-                break;
-        }
-
-        char footer_right_text[64];
-        snprintf(footer_right_text, sizeof(footer_right_text), "↑ / ↓ | %s", action_text);
-
-        char server_info[160];
-        snprintf(server_info, sizeof(server_info), "Server: %s", server);
-
-#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
-        char* header_title = (current_view_mode == VIEW_MODE_PLUGINS) ? "Repository: Plugins" : "Repository: Apps";
-#else
-        char* header_title = "Repository";
-#endif
-
-        {
-            bool is_installed =
-                (current_status == INSTALL_STATUS_INSTALLED || current_status == INSTALL_STATUS_UPDATE_AVAILABLE);
-            gui_element_icontext_t footer_left[5];
-            int                    footer_left_count = 0;
-            footer_left[footer_left_count++]         = (gui_element_icontext_t){get_icon(ICON_ESC), "/"};
-            footer_left[footer_left_count++]         = (gui_element_icontext_t){get_icon(ICON_F1), "Back"};
-#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
-            footer_left[footer_left_count++] =
-                (gui_element_icontext_t){get_icon(ICON_F2), current_view_mode == VIEW_MODE_APPS ? "Plugins" : "Apps"};
-#endif
-            if (is_installed) {
-                footer_left[footer_left_count++] = (gui_element_icontext_t){get_icon(ICON_F5), "Remove"};
-            }
-            if (has_updates) {
-                footer_left[footer_left_count++] = (gui_element_icontext_t){get_icon(ICON_F6), "Update all"};
-            }
-            render_base_screen_statusbar(buffer, theme, !partial, !partial || icons, !partial,
-                                         ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}), 1,
-                                         footer_left, footer_left_count,
-                                         ((gui_element_icontext_t[]){{NULL, footer_right_text}}), 1);
-        }
-#endif
+    left[count++] = (gui_element_icontext_t){NULL, MCH2022_SYM_B " Back"};
+    if (is_installed) {
+        left[count++] = (gui_element_icontext_t){NULL, MCH2022_SYM_SELECT " Remove"};
     }
-    menu_render(buffer, menu, position, theme, partial);
-    display_blit_buffer(buffer);
+    switch (status) {
+        case INSTALL_STATUS_UPDATE_AVAILABLE:
+            action_text = MCH2022_SYM_A " Update";
+            break;
+        case INSTALL_STATUS_INSTALLED:
+            action_text = MCH2022_SYM_A " Re-Install";
+            break;
+        default:
+            action_text = MCH2022_SYM_A " Install";
+            break;
+    }
+    snprintf(state->footer_right_text[slot], sizeof(state->footer_right_text[slot]), "%s", action_text);
+#else
+    left[count++] = (gui_element_icontext_t){get_icon(ICON_ESC), "/"};
+    left[count++] = (gui_element_icontext_t){get_icon(ICON_F1), "Back"};
+#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
+    left[count++] =
+        (gui_element_icontext_t){get_icon(ICON_F2), current_view_mode == VIEW_MODE_APPS ? "Plugins" : "Apps"};
+#endif
+    if (is_installed) {
+        left[count++] = (gui_element_icontext_t){get_icon(ICON_F5), FOOTER_TEXT("Remove", "Del")};
+    }
+    if (has_updates) {
+        left[count++] = (gui_element_icontext_t){get_icon(ICON_F6), "Update all"};
+    }
+    switch (status) {
+        case INSTALL_STATUS_UPDATE_AVAILABLE:
+            action_text = "⏎ Update";
+            break;
+        case INSTALL_STATUS_INSTALLED:
+            action_text = "⏎ Re-Install";
+            break;
+        default:
+            action_text = "⏎ Install";
+            break;
+    }
+    snprintf(state->footer_right_text[slot], sizeof(state->footer_right_text[slot]), FOOTER_TEXT("↑ / ↓ | %s", "%s"),
+             action_text);
+#endif
+    state->footer_left_count[slot] = count;
+    state->footer_right[slot][0]   = (gui_element_icontext_t){NULL, state->footer_right_text[slot]};
+}
+
+static bool footer_equal(list_screen_t const* state) {
+    int    a     = state->footer_current;
+    int    b     = 1 - a;
+    size_t count = state->footer_left_count[a];
+    if (count != state->footer_left_count[b] || strcmp(state->footer_right_text[a], state->footer_right_text[b]) != 0) {
+        return false;
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (state->footer_left[a][i].icon != state->footer_left[b][i].icon ||
+            strcmp(state->footer_left[a][i].text, state->footer_left[b][i].text) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void on_before_draw(gui_screen_t* screen, bool full) {
+    (void)full;
+    list_screen_t* state = screen->user_ctx;
+    int            next  = 1 - state->footer_current;
+    build_footer(state, next, selected_status(screen));
+    if (screen->footer_left == NULL || !footer_equal(state)) {
+        state->footer_current      = next;
+        screen->footer_left        = state->footer_left[next];
+        screen->footer_left_count  = state->footer_left_count[next];
+        screen->footer_right       = state->footer_right[next];
+        screen->footer_right_count = 1;
+    }
+}
+
+static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    bool selected = pgui_child_get(screen->root, pgui_get_selection(screen->root)) != NULL;
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_ESC:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            gui_screen_exit(screen, GUI_SCREEN_RESULT_BACK);
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_RETURN:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+        case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS:
+            if (selected) {
+                gui_screen_exit(screen, LIST_RESULT_OPEN);
+            }
+            return GUI_SCREEN_INPUT_HANDLED;
+#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
+        case BSP_INPUT_NAVIGATION_KEY_F2:
+            gui_screen_exit(screen, LIST_RESULT_TOGGLE_VIEW);
+            return GUI_SCREEN_INPUT_HANDLED;
+#endif
+        case BSP_INPUT_NAVIGATION_KEY_F5:
+        case BSP_INPUT_NAVIGATION_KEY_SELECT:
+            if (selected && selected_status(screen) != INSTALL_STATUS_NOT_INSTALLED) {
+                gui_screen_exit(screen, LIST_RESULT_DELETE);
+            }
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_F6:
+        case BSP_INPUT_NAVIGATION_KEY_START:
+            if (has_updates) {
+                gui_screen_exit(screen, LIST_RESULT_UPDATE_ALL);
+            }
+            return GUI_SCREEN_INPUT_HANDLED;
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+}
+
+static const char* project_slug(size_t pos) {
+    cJSON* wrapper  = get_project_by_index(projects.json, project_indices[pos]);
+    cJSON* slug_obj = wrapper ? cJSON_GetObjectItem(wrapper, "slug") : NULL;
+    return slug_obj != NULL ? slug_obj->valuestring : NULL;
+}
+
+// Accept on a project: update or re-install it where it is (after a question), or open its details to install it
+static void open_project(const char* server, size_t pos) {
+    if (project_statuses[pos] != INSTALL_STATUS_NOT_INSTALLED) {
+        // Update or re-install: confirm, use existing location
+        const char* action_name = (project_statuses[pos] == INSTALL_STATUS_UPDATE_AVAILABLE) ? "Update" : "Re-install";
+        const char* slug        = project_slug(pos);
+        char        confirm_msg[128];
+        snprintf(confirm_msg, sizeof(confirm_msg), "%s this app?", action_name);
+        message_dialog_return_type_t msg_ret = adv_dialog_yes_no(get_icon(ICON_HELP), action_name, confirm_msg);
+        if (msg_ret == MSG_DIALOG_RETURN_OK && slug != NULL) {
+            busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Installing...", true);
+            app_mgmt_install(server, slug, project_locations[pos], download_callback);
+        }
+        return;
+    }
+
+    // Not installed: open project detail with location picker
+    cJSON* wrapper = get_project_by_index(projects.json, project_indices[pos]);
+    if (wrapper == NULL) {
+        ESP_LOGE(TAG, "Wrapper object is NULL");
+        return;
+    }
+#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
+    const char* needed_interpreter = menu_repository_client_project(wrapper, current_view_mode == VIEW_MODE_PLUGINS);
+#else
+    const char* needed_interpreter = menu_repository_client_project(wrapper, false);
+#endif
+    // Installing the interpreter itself happens here, after menu_repository_client_project() has fully returned,
+    // rather than nested inside it: it involves its own HTTPS/TLS handshake, and stacking that inside an already-deep
+    // call chain overflowed the task's stack in practice.
+    if (needed_interpreter != NULL) {
+        menu_repository_client_prompt_install_interpreter(needed_interpreter);
+    }
+}
+
+static void delete_project(size_t pos) {
+    const char* slug = project_slug(pos);
+    if (slug == NULL) return;
+
+#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
+    const char* delete_title = (current_view_mode == VIEW_MODE_PLUGINS) ? "Delete Plugin" : "Delete App";
+    const char* delete_msg   = (current_view_mode == VIEW_MODE_PLUGINS) ? "Do you really want to delete the plugin?"
+                                                                        : "Do you really want to delete the app?";
+#else
+    const char* delete_title = "Delete App";
+    const char* delete_msg   = "Do you really want to delete the app?";
+#endif
+    message_dialog_return_type_t msg_ret = adv_dialog_yes_no(get_icon(ICON_HELP), delete_title, delete_msg);
+    if (msg_ret != MSG_DIALOG_RETURN_OK) {
+        return;
+    }
+#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
+    if (current_view_mode == VIEW_MODE_PLUGINS) {
+        app_mgmt_uninstall(slug, APP_MGMT_LOCATION_INTERNAL_PLUGINS);
+        app_mgmt_uninstall(slug, APP_MGMT_LOCATION_SD_PLUGINS);
+        return;
+    }
+#endif
+    app_mgmt_uninstall(slug, APP_MGMT_LOCATION_INTERNAL);
+    app_mgmt_uninstall(slug, APP_MGMT_LOCATION_SD);
+}
+
+static void update_all(const char* server) {
+    message_dialog_return_type_t msg_ret =
+        adv_dialog_yes_no(get_icon(ICON_HELP), "Update all", "Update all apps with available updates?");
+    if (msg_ret != MSG_DIALOG_RETURN_OK) {
+        return;
+    }
+    int total = 0;
+    for (int j = 0; j < project_count; j++) {
+        if (project_statuses[j] == INSTALL_STATUS_UPDATE_AVAILABLE) total++;
+    }
+
+    int updated = 0;
+    int failed  = 0;
+    int index   = 0;
+    for (int j = 0; j < project_count; j++) {
+        if (project_statuses[j] != INSTALL_STATUS_UPDATE_AVAILABLE) continue;
+        index++;
+        const char* slug = project_slug(j);
+        if (slug == NULL) {
+            failed++;
+            continue;
+        }
+        char msg[64];
+        snprintf(msg, sizeof(msg), "Updating %s (%d/%d)...", slug, index, total);
+        busy_dialog(get_icon(ICON_STOREFRONT), "Updating", msg, true);
+        esp_err_t res = app_mgmt_install(server, slug, project_locations[j], download_callback);
+        if (res == ESP_OK) {
+            updated++;
+        } else {
+            failed++;
+        }
+    }
+    if (failed > 0) {
+        char summary[64];
+        snprintf(summary, sizeof(summary), "Updated %d/%d apps. %d failed.", updated, total, failed);
+        message_dialog(get_icon(ICON_ERROR), "Update all", summary, "OK");
+    }
 }
 
 void menu_repository_client(char* category) {
-    pax_buf_t*   buffer = display_get_buffer();
-    gui_theme_t* theme  = get_theme();
-
     // Guard against any state left behind by a previous (early-returning) entry.
     free_repository_menu_state();
 
@@ -632,15 +785,16 @@ void menu_repository_client(char* category) {
 
     if (!wifi_stack_get_initialized()) {
         ESP_LOGE(TAG, "WiFi stack not initialized");
-        message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", "WiFi stack not initialized", "Quit");
+        message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
+                       "WiFi stack not initialized", "Quit");
         return;
     }
 
     if (!wifi_connection_is_connected()) {
         if (wifi_connect_try_all() != ESP_OK) {
             ESP_LOGE(TAG, "Not connected to WiFi");
-            message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", "Failed to connect to WiFi network",
-                           "Quit");
+            message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
+                           "Failed to connect to WiFi network", "Quit");
             return;
         }
     }
@@ -655,7 +809,7 @@ void menu_repository_client(char* category) {
         ESP_LOGE(TAG, "Failed to load projects (result=%d)", result);
         char msg[192];
         repository_describe_load_failure(msg, sizeof(msg), "projects", result);
-        message_dialog(get_icon(ICON_STOREFRONT), "Something went wrong", msg, "Quit");
+        message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"), msg, "Quit");
         return;
     }
 
@@ -663,227 +817,56 @@ void menu_repository_client(char* category) {
 
     busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Rendering list of projects...", true);
 
-    QueueHandle_t input_event_queue = NULL;
-    ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
+    size_t position = 0;
+    while (true) {
+        // Read the install status again on every pass: an action may have changed it
+        pgui_elem_t* list = create_project_list(projects.json);
+        if (list == NULL) {
+            break;
+        }
+        if (project_count > 0) {
+            gui_container_select(list, position < (size_t)project_count ? position : (size_t)project_count - 1);
+        }
 
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    populate_project_list(&menu, projects.json);
-
-    render(buffer, theme, &menu, server, false, true);
-    while (1) {
-        bsp_input_event_t event;
-        if (xQueueReceive(input_event_queue, &event, pdMS_TO_TICKS(MENU_INPUT_REFRESH_TIMEOUT)) == pdTRUE) {
-            switch (event.type) {
-                case INPUT_EVENT_TYPE_NAVIGATION: {
-                    if (event.args_navigation.state) {
-                        switch (event.args_navigation.key) {
-                            case BSP_INPUT_NAVIGATION_KEY_ESC:
-                            case BSP_INPUT_NAVIGATION_KEY_F1:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
-                            case BSP_INPUT_NAVIGATION_KEY_HOME:
-                                free_repository_menu_state();
-                                menu_free(&menu);
-                                return;
-                            case BSP_INPUT_NAVIGATION_KEY_UP:
-                                menu_navigate_previous(&menu);
-                                render(buffer, theme, &menu, server, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_DOWN:
-                                menu_navigate_next(&menu);
-                                render(buffer, theme, &menu, server, true, false);
-                                break;
-                            case BSP_INPUT_NAVIGATION_KEY_RETURN:
-                            case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
-                            case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS: {
-                                size_t pos = menu_get_position(&menu);
-                                if (pos < (size_t)project_count && project_statuses != NULL &&
-                                    project_statuses[pos] != INSTALL_STATUS_NOT_INSTALLED) {
-                                    // Update or re-install: confirm, use existing location
-                                    const char* action_name = (project_statuses[pos] == INSTALL_STATUS_UPDATE_AVAILABLE)
-                                                                  ? "Update"
-                                                                  : "Re-install";
-                                    char        confirm_msg[128];
-                                    cJSON*      wrapper  = get_project_by_index(projects.json, project_indices[pos]);
-                                    cJSON*      slug_obj = wrapper ? cJSON_GetObjectItem(wrapper, "slug") : NULL;
-                                    snprintf(confirm_msg, sizeof(confirm_msg), "%s this app?", action_name);
-                                    message_dialog_return_type_t msg_ret =
-                                        adv_dialog_yes_no(get_icon(ICON_HELP), action_name, confirm_msg);
-                                    if (msg_ret == MSG_DIALOG_RETURN_OK && slug_obj != NULL) {
-                                        busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Installing...", true);
-                                        app_mgmt_install(server, slug_obj->valuestring, project_locations[pos],
-                                                         download_callback);
-                                    }
-                                    // Rebuild menu to refresh status markers
-                                    menu_free(&menu);
-                                    menu_initialize(&menu);
-                                    size_t saved_pos = pos;
-                                    populate_project_list(&menu, projects.json);
-                                    if (saved_pos >= menu_get_length(&menu) && menu_get_length(&menu) > 0) {
-                                        saved_pos = menu_get_length(&menu) - 1;
-                                    }
-                                    menu_set_position(&menu, saved_pos);
-                                } else {
-                                    // Not installed: open project detail with location picker
-                                    void*  arg     = menu_get_callback_args(&menu, pos);
-                                    cJSON* wrapper = get_project_by_index(projects.json, (int)(arg));
-                                    if (wrapper == NULL) {
-                                        ESP_LOGE(TAG, "Wrapper object is NULL");
-                                        break;
-                                    }
-#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
-                                    const char* needed_interpreter = menu_repository_client_project(
-                                        buffer, theme, wrapper, current_view_mode == VIEW_MODE_PLUGINS);
+#if defined(GAMEPAD_UI) || !defined(CONFIG_ENABLE_LAUNCHERPLUGINS)
+        char* header_title = "Repository";
 #else
-                                    const char* needed_interpreter =
-                                        menu_repository_client_project(buffer, theme, wrapper, false);
+        char* header_title = (current_view_mode == VIEW_MODE_PLUGINS) ? "Repository: Plugins" : "Repository: Apps";
 #endif
-                                    // Rebuild menu to refresh status markers (app may have been installed)
-                                    menu_free(&menu);
-                                    menu_initialize(&menu);
-                                    populate_project_list(&menu, projects.json);
-                                    if (pos >= menu_get_length(&menu) && menu_get_length(&menu) > 0) {
-                                        pos = menu_get_length(&menu) - 1;
-                                    }
-                                    menu_set_position(&menu, pos);
+        list_screen_t state  = {0};
+        gui_screen_t  screen = {
+             .root           = list,
+             .header         = ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}),
+             .header_count   = 1,
+             .home_is_back   = true,
+             .on_input       = on_input,
+             .on_before_draw = on_before_draw,
+             .user_ctx       = &state,
+        };
+        int screen_result = gui_screen_run(&screen);
+        position          = pgui_get_selection(list);
+        pgui_delete_recursive(list);
 
-                                    // Installing the interpreter itself happens here, after
-                                    // menu_repository_client_project() has fully returned, rather
-                                    // than nested inside it: it involves its own HTTPS/TLS
-                                    // handshake, and stacking that inside an already-deep call
-                                    // chain overflowed the task's stack in practice.
-                                    if (needed_interpreter != NULL) {
-                                        menu_repository_client_prompt_install_interpreter(buffer, theme,
-                                                                                          needed_interpreter);
-                                    }
-                                }
-                                render(buffer, theme, &menu, server, false, true);
-                                break;
-                            }
+        switch (screen_result) {
+            case LIST_RESULT_OPEN:
+                open_project(server, position);
+                break;
+            case LIST_RESULT_DELETE:
+                delete_project(position);
+                break;
+            case LIST_RESULT_UPDATE_ALL:
+                update_all(server);
+                break;
 #ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
-                            case BSP_INPUT_NAVIGATION_KEY_F2: {
-                                // Toggle between Apps and Plugins view
-                                current_view_mode =
-                                    (current_view_mode == VIEW_MODE_APPS) ? VIEW_MODE_PLUGINS : VIEW_MODE_APPS;
-                                menu_free(&menu);
-                                menu_initialize(&menu);
-                                populate_project_list(&menu, projects.json);
-                                menu_set_position(&menu, 0);
-                                render(buffer, theme, &menu, server, false, true);
-                                break;
-                            }
+            case LIST_RESULT_TOGGLE_VIEW:
+                current_view_mode = (current_view_mode == VIEW_MODE_APPS) ? VIEW_MODE_PLUGINS : VIEW_MODE_APPS;
+                position          = 0;
+                break;
 #endif
-                            case BSP_INPUT_NAVIGATION_KEY_F5:
-                            case BSP_INPUT_NAVIGATION_KEY_SELECT: {
-                                size_t pos = menu_get_position(&menu);
-                                if (pos >= (size_t)project_count || project_statuses == NULL) break;
-                                if (project_statuses[pos] == INSTALL_STATUS_NOT_INSTALLED) break;
-
-                                cJSON* wrapper  = get_project_by_index(projects.json, project_indices[pos]);
-                                cJSON* slug_obj = wrapper ? cJSON_GetObjectItem(wrapper, "slug") : NULL;
-                                if (slug_obj == NULL) break;
-
-#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
-                                const char* delete_title =
-                                    (current_view_mode == VIEW_MODE_PLUGINS) ? "Delete Plugin" : "Delete App";
-                                const char* delete_msg = (current_view_mode == VIEW_MODE_PLUGINS)
-                                                             ? "Do you really want to delete the plugin?"
-                                                             : "Do you really want to delete the app?";
-#else
-                                const char* delete_title = "Delete App";
-                                const char* delete_msg   = "Do you really want to delete the app?";
-#endif
-                                message_dialog_return_type_t msg_ret =
-                                    adv_dialog_yes_no(get_icon(ICON_HELP), delete_title, delete_msg);
-                                if (msg_ret == MSG_DIALOG_RETURN_OK) {
-#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
-                                    if (current_view_mode == VIEW_MODE_PLUGINS) {
-                                        app_mgmt_uninstall(slug_obj->valuestring, APP_MGMT_LOCATION_INTERNAL_PLUGINS);
-                                        app_mgmt_uninstall(slug_obj->valuestring, APP_MGMT_LOCATION_SD_PLUGINS);
-                                    } else
-#endif
-                                    {
-                                        app_mgmt_uninstall(slug_obj->valuestring, APP_MGMT_LOCATION_INTERNAL);
-                                        app_mgmt_uninstall(slug_obj->valuestring, APP_MGMT_LOCATION_SD);
-                                    }
-
-                                    // Rebuild menu to refresh status markers
-                                    menu_free(&menu);
-                                    menu_initialize(&menu);
-                                    populate_project_list(&menu, projects.json);
-                                    if (pos >= menu_get_length(&menu) && menu_get_length(&menu) > 0) {
-                                        pos = menu_get_length(&menu) - 1;
-                                    }
-                                    menu_set_position(&menu, pos);
-                                }
-                                render(buffer, theme, &menu, server, false, true);
-                                break;
-                            }
-                            case BSP_INPUT_NAVIGATION_KEY_F6:
-                            case BSP_INPUT_NAVIGATION_KEY_START: {
-                                if (!has_updates) break;
-                                message_dialog_return_type_t msg_ret = adv_dialog_yes_no(
-                                    get_icon(ICON_HELP), "Update all", "Update all apps with available updates?");
-                                if (msg_ret == MSG_DIALOG_RETURN_OK) {
-                                    int total = 0;
-                                    for (int j = 0; j < project_count; j++) {
-                                        if (project_statuses[j] == INSTALL_STATUS_UPDATE_AVAILABLE) total++;
-                                    }
-
-                                    int updated = 0;
-                                    int failed  = 0;
-                                    int index   = 0;
-                                    for (int j = 0; j < project_count; j++) {
-                                        if (project_statuses[j] != INSTALL_STATUS_UPDATE_AVAILABLE) continue;
-                                        index++;
-                                        cJSON* wrapper  = get_project_by_index(projects.json, project_indices[j]);
-                                        cJSON* slug_obj = wrapper ? cJSON_GetObjectItem(wrapper, "slug") : NULL;
-                                        if (slug_obj == NULL) {
-                                            failed++;
-                                            continue;
-                                        }
-                                        char msg[64];
-                                        snprintf(msg, sizeof(msg), "Updating %s (%d/%d)...", slug_obj->valuestring,
-                                                 index, total);
-                                        busy_dialog(get_icon(ICON_STOREFRONT), "Updating", msg, true);
-                                        esp_err_t res = app_mgmt_install(server, slug_obj->valuestring,
-                                                                         project_locations[j], download_callback);
-                                        if (res == ESP_OK) {
-                                            updated++;
-                                        } else {
-                                            failed++;
-                                        }
-                                    }
-                                    if (failed > 0) {
-                                        char summary[64];
-                                        snprintf(summary, sizeof(summary), "Updated %d/%d apps. %d failed.", updated,
-                                                 total, failed);
-                                        message_dialog(get_icon(ICON_ERROR), "Update all", summary, "OK");
-                                    }
-                                    // Rebuild menu to refresh status markers
-                                    size_t saved_pos = menu_get_position(&menu);
-                                    menu_free(&menu);
-                                    menu_initialize(&menu);
-                                    populate_project_list(&menu, projects.json);
-                                    if (saved_pos >= menu_get_length(&menu) && menu_get_length(&menu) > 0) {
-                                        saved_pos = menu_get_length(&menu) - 1;
-                                    }
-                                    menu_set_position(&menu, saved_pos);
-                                }
-                                render(buffer, theme, &menu, server, false, true);
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        } else {
-            render(buffer, theme, &menu, server, true, true);
+            default:
+                free_repository_menu_state();
+                return;
         }
     }
+    free_repository_menu_state();
 }

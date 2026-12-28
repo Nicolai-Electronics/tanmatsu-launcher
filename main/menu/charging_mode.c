@@ -5,7 +5,8 @@
 #include "bsp/power.h"
 #include "common/display.h"
 #include "device_settings.h"
-#include "freertos/idf_additions.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "gui_element_footer.h"
 #include "gui_style.h"
 #include "icons.h"
@@ -22,13 +23,14 @@ static void render(pax_buf_t* buffer, gui_theme_t* theme, bsp_power_battery_info
     snprintf(string_buffer, sizeof(string_buffer), "Battery charge level: %u%%",
              (uint8_t)information->remaining_percentage);
     pax_background(buffer, 0xFF000000);
-    pax_draw_text(buffer, 0xFFFFFF00, theme->footer.text_font, 16, 0, 18 * 0,
+    pax_draw_text(buffer, 0xFFFFFF00, theme->footer.text_font, theme->footer.text_font->default_size, 0, 18 * 0,
                   "Battery charging mode, press power button to exit");
-    pax_draw_text(buffer, 0xFFFFFFFF, theme->footer.text_font, 16, 0, 18 * 2, string_buffer);
+    pax_draw_text(buffer, 0xFFFFFFFF, theme->footer.text_font, theme->footer.text_font->default_size, 0, 18 * 2,
+                  string_buffer);
     snprintf(string_buffer, sizeof(string_buffer), "Charging (%u mA)...", information->current_charging_current);
-    pax_draw_text(buffer, 0xFFFFFFFF, theme->footer.text_font, 16, 0, 18 * 3,
+    pax_draw_text(buffer, 0xFFFFFFFF, theme->footer.text_font, theme->footer.text_font->default_size, 0, 18 * 3,
                   information->battery_charging ? string_buffer : "Not charging");
-    pax_draw_text(buffer, 0xFFFFFFFF, theme->footer.text_font, 16, 0, 18 * 4,
+    pax_draw_text(buffer, 0xFFFFFFFF, theme->footer.text_font, theme->footer.text_font->default_size, 0, 18 * 4,
                   information->battery_available ? "" : "No battery detected");
     display_blit_buffer(buffer);
 }

@@ -1,0 +1,10 @@
+{
+    "name": "Asteroid field",
+    "description": "Fly between the asteroids",
+    "version": "1.2.0",
+    "author": "Test author",
+    "license_type": "MIT",
+    "categories": ["Games"],
+    "icon": {"32x32": "icon32.png"},
+    "application": [{"type": "appfs", "revision": 3, "executable": "main.bin", "targets": ["Tanmatsu", "MCH2022", "Kami", "Supercon 2025 badge", "ESP32-P4 Function EV board"]}]
+}

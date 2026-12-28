@@ -5,7 +5,8 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "fastopen.h"
-#include "freertos/idf_additions.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "gui_element_footer.h"
 #include "gui_style.h"
 #include "icons.h"
@@ -55,8 +56,9 @@ static void render_dialog(pax_buf_t* buffer, gui_theme_t* theme, const char* mes
     render_base_screen_statusbar(buffer, theme, true, true, true,
                                  ((gui_element_icontext_t[]){{get_icon(ICON_BADGE), "Nametag"}}), 1, NULL, 0, NULL, 0);
 
-    pax_center_text(buffer, 0xFF000000, theme->menu.text_font, 24, pax_buf_get_width(buffer) / 2.0f,
-                    (pax_buf_get_height(buffer) - 24) / 2.0f, message);
+    pax_center_text(buffer, 0xFF000000, theme->menu.text_font, theme->menu.text_font->default_size,
+                    pax_buf_get_width(buffer) / 2.0f,
+                    (pax_buf_get_height(buffer) - theme->menu.text_font->default_size) / 2.0f, message);
 
     display_blit_buffer(buffer);
 }

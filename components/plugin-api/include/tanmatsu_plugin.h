@@ -199,6 +199,7 @@ void asp_plugin_status_widget_unregister(int widget_id);
 #define ASP_INPUT_ACTION_TYPE_APP_LAUNCH         (ASP_INPUT_ACTION_TYPE_LAUNCHER_BASE + 4)
 #define ASP_INPUT_ACTION_TYPE_APP_EXIT           (ASP_INPUT_ACTION_TYPE_LAUNCHER_BASE + 5)
 #define ASP_INPUT_ACTION_TYPE_POWER_LOW          (ASP_INPUT_ACTION_TYPE_LAUNCHER_BASE + 6)
+#define ASP_INPUT_ACTION_TYPE_USB_KEYBOARD       (ASP_INPUT_ACTION_TYPE_LAUNCHER_BASE + 7)  // state: connected
 
 // Input hook callback type
 // Called for every input event before it reaches the application.

@@ -6,5 +6,4 @@ idf_component_register(
 	REQUIRES
 		pax-gfx
 		pax-codecs
-		tanmatsu-settings
 )

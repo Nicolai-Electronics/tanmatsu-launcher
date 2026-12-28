@@ -104,8 +104,9 @@ void mipi_dsi_hal_host_gen_write_dcs_command(mipi_dsi_hal_context_t *hal, uint8_
  * @param command_bytes Number of bytes of the command
  * @param ret_param Pointer to the buffer to store the returned parameters
  * @param param_buf_size Size of the buffer to store the returned parameters
+ * @return True if the command response is received, False if LP RX times out
  */
-void mipi_dsi_hal_host_gen_read_dcs_command(mipi_dsi_hal_context_t *hal, uint8_t vc,
+bool mipi_dsi_hal_host_gen_read_dcs_command(mipi_dsi_hal_context_t *hal, uint8_t vc,
                                             uint32_t command, uint32_t command_bytes, void *ret_param, uint16_t param_buf_size);
 
 /**
@@ -140,18 +141,18 @@ void mipi_dsi_hal_host_gen_write_short_packet(mipi_dsi_hal_context_t *hal, uint8
  * @param header_data Data to be filled into the DSI packet header
  * @param ret_buffer Pointer to the buffer to store the returned data
  * @param buffer_size Size of the buffer to store the returned data
+ * @return True if the packet response is received, False if LP RX times out
  */
-void mipi_dsi_hal_host_gen_read_short_packet(mipi_dsi_hal_context_t *hal, uint8_t vc,
+bool mipi_dsi_hal_host_gen_read_short_packet(mipi_dsi_hal_context_t *hal, uint8_t vc,
                                              mipi_dsi_data_type_t dt, uint16_t header_data, void *ret_buffer, uint16_t buffer_size);
 
 /**
  * @brief Check whether the most recent generic/DCS read via the DSI host timed out
  *
- * The DSI host has no interrupt or status flag for "peer did not respond to the
- * bus-turnaround request", so upstream ESP-IDF busy-waits forever in that case
- * (e.g. when no display is physically connected). This driver instead bounds
- * that wait and records whether it had to give up, so callers can detect a
- * missing/non-responsive panel instead of hanging.
+ * Upstream ESP-IDF (v6.1) stops waiting for a response when the DSI host's LP RX
+ * timeout fires. This copy also bounds the wait in time (e.g. when no display is
+ * physically connected) and records whether it had to give up, so callers can
+ * detect a missing/non-responsive panel instead of hanging.
  *
  * @return true if the last call to mipi_dsi_hal_host_gen_read_short_packet() or
  *         mipi_dsi_hal_host_gen_read_dcs_command() gave up waiting for a response
@@ -166,8 +167,9 @@ bool mipi_dsi_hal_host_gen_read_timed_out(void);
  * @param hbp Horizontal Back Porch
  * @param active_width Active Width
  * @param hfp Horizontal Front Porch
+ * @return True if the compensated timing is valid, otherwise false
  */
-void mipi_dsi_hal_host_dpi_set_horizontal_timing(mipi_dsi_hal_context_t *hal, uint32_t hsw, uint32_t hbp, uint32_t active_width, uint32_t hfp);
+bool mipi_dsi_hal_host_dpi_set_horizontal_timing(mipi_dsi_hal_context_t *hal, uint32_t hsw, uint32_t hbp, uint32_t active_width, uint32_t hfp);
 
 /**
  * @brief Set vertical timing parameters for DPI
