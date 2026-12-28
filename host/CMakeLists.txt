@@ -139,6 +139,8 @@ set(LAUNCHER_SRCS
     ${LAUNCHER_MENU_SRCS}
     ${REPO}/main/common/display.c
     ${REPO}/main/common/theme.c
+    ${REPO}/main/common/theme_derive.c
+    ${REPO}/main/common/theme_presets.c
     ${REPO}/main/common/device.c
     ${REPO}/main/hardware_test/test_keyboard_stuck_keys.c
     ${REPO}/main/hardware_test/test_keyboard.c

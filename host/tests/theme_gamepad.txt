@@ -1,4 +1,4 @@
-# Theme list: the action marks the chosen theme and switches the theme live
+# Theme settings: dark mode, base color and accent lists (applied live), reset
 devices mch2022
 key right
 key right
@@ -8,18 +8,28 @@ key right
 key right
 key gamepad_a
 shot theme
-key down
 key gamepad_a
 shot theme_dark
+key gamepad_a
+key down
+key gamepad_a
+shot theme_color
+key down
+key down
 key down
 key down
 key gamepad_a
 shot theme_blue
-key up
+key down
+key gamepad_a
+shot theme_accent
 key up
 key up
 key gamepad_a
-shot theme_light_again
+shot theme_gold
+key down
+key gamepad_a
+shot theme_reset
 key gamepad_b
 shot settings
 key gamepad_b

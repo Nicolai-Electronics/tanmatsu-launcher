@@ -413,6 +413,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(res);
 
     // Initialize theme struct
+    nvs_settings_erase_legacy_theme();  // The fixed list of themes of older versions
     theme_initialize();
 
     // Initialize the Board Support Package

@@ -168,6 +168,13 @@ static bool display_is_palette(void) {
     return display_is_initialized() && pax_buf_type_info(fb.type).fmt_type == PAX_BUF_SUBTYPE_PALETTE;
 }
 
+bool display_has_color(void) {
+    if (display_is_epaper()) {
+        return false;
+    }
+    return !display_is_initialized() || pax_buf_type_info(fb.type).fmt_type == PAX_BUF_SUBTYPE_COLOR;
+}
+
 bool display_image_init(pax_buf_t* image, int width, int height) {
     if (!display_is_palette()) {
         return pax_buf_init(image, NULL, width, height, PAX_BUF_32_8888ARGB);

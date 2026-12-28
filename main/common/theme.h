@@ -1,6 +1,16 @@
 #pragma once
 
 #include "gui_style.h"
+#include "pax_types.h"
+#include "theme_derive.h"
 
+// Builds the theme from the settings (base color, accent, light or dark; see THEMES.md)
 void         theme_initialize(void);
 gui_theme_t* get_theme(void);
+
+// The colors used when the user has chosen none: from the device identity on Tanmatsu, black elsewhere.
+// out_accent is THEME_COLOR_NONE for the default accent.
+void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent);
+
+// The derivation inputs from the settings, with automatic colors resolved
+void theme_get_input(theme_input_t* out);

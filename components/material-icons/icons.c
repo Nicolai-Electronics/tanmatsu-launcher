@@ -4,7 +4,6 @@
 #include <string.h>
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "nvs_settings.h"
 #include "pax_codecs.h"
 #include "pax_gfx.h"
 #include "sdkconfig.h"
@@ -188,10 +187,10 @@ static void generate_key_icon(icon_t icon) {
 }
 #endif
 
-void load_icons(pax_col_t recolor_foreground) {
-    theme_setting_t theme_setting = THEME_BLACK;
-    nvs_settings_get_theme(&theme_setting);
+// The color the icon files are drawn in: icons for this foreground color are used as they are
+#define ICON_NATIVE_COLOR 0xFF340132
 
+void load_icons(pax_col_t recolor_foreground) {
     for (int i = 0; i < ICON_LAST; i++) {
 #if defined(GENERATED_KEY_ICONS)
         if (i <= ICON_F6) {
@@ -228,7 +227,7 @@ void load_icons(pax_col_t recolor_foreground) {
         fclose(fd);
 
         // Palette icons (kami) already use the display's colors.
-        if (theme_setting != THEME_BLACK && icons[i].palette == NULL) {
+        if (recolor_foreground != ICON_NATIVE_COLOR && icons[i].palette == NULL) {
             if (i < ICON_F1 || i >= ICON_BATTERY_0) {
                 for (size_t y = 0; y < ICON_HEIGHT; y++) {
                     for (size_t x = 0; x < ICON_WIDTH; x++) {

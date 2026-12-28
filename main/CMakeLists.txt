@@ -39,6 +39,8 @@ idf_component_register(
 		"main.c"
 		"common/display.c"
 		"common/theme.c"
+		"common/theme_derive.c"
+		"common/theme_presets.c"
 		"common/device.c"
 		
 		# Menus
@@ -77,6 +79,7 @@ idf_component_register(
 		"menu/lora_information.c"
 		"menu/owner.c"
 		"menu/settings_theme.c"
+		"menu/color_editor.c"
 		"menu/sensors.c"
 		"menu/signature_test.c"
 		"radio_ota.c"

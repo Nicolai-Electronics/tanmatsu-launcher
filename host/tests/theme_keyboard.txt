@@ -1,4 +1,4 @@
-# Theme list: the action marks the chosen theme and switches the theme live
+# Theme settings: dark mode, base color and accent lists (applied live), reset
 devices tanmatsu hackaday2025
 key right
 key right
@@ -8,18 +8,28 @@ key right
 key right
 key return
 shot theme
-key down
 key return
 shot theme_dark
+key return
+key down
+key return
+shot theme_color
+key down
+key down
 key down
 key down
 key return
 shot theme_blue
-key up
+key down
+key return
+shot theme_accent
 key up
 key up
 key return
-shot theme_light_again
+shot theme_gold
+key down
+key return
+shot theme_reset
 key esc
 shot settings
 key esc

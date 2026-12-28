@@ -15,7 +15,9 @@ dependencies:
   badgeteam/badgelink: "=0.2.3"
   nicolaielectronics/tanmatsu-lora: "=0.6.0"
   nicolaielectronics/tanmatsu-addon: "=0.1.0"
-  nicolaielectronics/tanmatsu-settings: "=1.2.0"
+  nicolaielectronics/tanmatsu-settings:
+    version: "=1.2.0"
+    override_path: "../components/nicolaielectronics__tanmatsu-settings"
   nicolaielectronics/scd4x: "=0.0.1"
   nicolaielectronics/rvswd:
     version: "=0.3.0"

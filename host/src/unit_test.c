@@ -1,7 +1,11 @@
 // Unit tests of launcher code that doesn't need a running launcher: the pgui glue (components/gui/gui_pgui.c).
 // Exit code 0 if all checks pass.
 #include <stdio.h>
+#include <string.h>
 #include "common/theme.h"
+#include "common/theme_derive.h"
+#include "common/theme_presets.h"
+#include "device_information.h"
 #include "gui_pgui.h"
 #include "host.h"
 #include "unit_test.h"
@@ -119,9 +123,113 @@ static void test_theme(void) {
     }
 }
 
+static bool same_palette(gui_palette_t const* a, gui_palette_t const* b) {
+    return memcmp(a, b, sizeof(*a)) == 0;
+}
+
+static void print_palette(char const* label, gui_palette_t const* p) {
+    printf("  %s: fg %08x bg %08x afg %08x abg %08x hl %08x %08x %08x\n", label, (unsigned)p->color_foreground,
+           (unsigned)p->color_background, (unsigned)p->color_active_foreground, (unsigned)p->color_active_background,
+           (unsigned)p->color_highlight_primary, (unsigned)p->color_highlight_secondary,
+           (unsigned)p->color_highlight_tertiary);
+}
+
+// The themes that existed before derivation: (base, dark) must give exactly the old hand-written palette
+static void test_theme_derive_fixed(void) {
+#define OLD_LIGHT(c) {c, 0xFFEEEAEE, c, 0xFFFFFFFF, 0xFF01BC99, 0xFFFFCF53, 0xFFFF017F}
+    static const struct {
+        char const*   name;
+        theme_input_t input;
+        gui_palette_t expected;
+    } old[] = {
+        {"light", {THEME_COLOR_BLACK, THEME_COLOR_NONE, false}, OLD_LIGHT(0xFF340132)},
+        {"dark",
+         {THEME_COLOR_BLACK, THEME_COLOR_NONE, true},
+         {0xFFFFFFFF, 0xFF000000, 0xFFFFFFFF, 0xFF000000, 0xFF71B7B4, 0xFFCFED58, 0xFFFE6158}},
+        {"red", {THEME_COLOR_RED, THEME_COLOR_NONE, false}, OLD_LIGHT(0xFFC62828)},
+        {"blue", {THEME_COLOR_BLUE, THEME_COLOR_NONE, false}, OLD_LIGHT(0xFF283593)},
+        {"purple", {THEME_COLOR_PURPLE, THEME_COLOR_NONE, false}, OLD_LIGHT(0xFF6A1B9A)},
+        {"orange", {THEME_COLOR_ORANGE, THEME_COLOR_NONE, false}, OLD_LIGHT(0xFFEF6C00)},
+        {"green", {THEME_COLOR_GREEN, THEME_COLOR_NONE, false}, OLD_LIGHT(0xFF2E7D32)},
+        {"commodore blue", {THEME_COLOR_COMMODORE_BLUE, THEME_COLOR_NONE, false}, OLD_LIGHT(0xFF081FB8)},
+    };
+#undef OLD_LIGHT
+    for (size_t i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
+        gui_palette_t out;
+        theme_derive(&old[i].input, &out);
+        CHECK(same_palette(&out, &old[i].expected), "old theme %s changed", old[i].name);
+        if (!same_palette(&out, &old[i].expected)) {
+            print_palette("got", &out);
+            print_palette("expected", &old[i].expected);
+        }
+    }
+
+    // An accent replaces only the primary highlight of a fixed palette
+    gui_palette_t plain, accented;
+    theme_derive(&(theme_input_t){THEME_COLOR_BLACK, THEME_COLOR_NONE, false}, &plain);
+    theme_derive(&(theme_input_t){THEME_COLOR_BLACK, THEME_COLOR_GOLD, false}, &accented);
+    CHECK(accented.color_highlight_primary != plain.color_highlight_primary, "gold accent applied");
+    accented.color_highlight_primary = plain.color_highlight_primary;
+    CHECK(same_palette(&plain, &accented), "accent changes only the primary highlight");
+}
+
+// Other base and accent colors are derived: check the contrast rules over a spread of colors
+static void test_theme_derive_rules(void) {
+    static const pax_col_t colors[] = {0xFF000000, 0xFFFFFFFF, 0xFF808080, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF,
+                                       0xFFFFFF00, 0xFF00FFFF, 0xFFFF00FF, 0xFF3A7F00, 0xFF123456, 0xFFFEDCBA,
+                                       0xFF7F7F00, 0xFFC0C0C0, 0xFF202020, THEME_COLOR_GOLD};
+    size_t const     count    = sizeof(colors) / sizeof(colors[0]);
+    for (int dark = 0; dark <= 1; dark++) {
+        for (size_t b = 0; b < count; b++) {
+            for (size_t a = 0; a <= count; a++) {
+                theme_input_t in = {colors[b], a == count ? THEME_COLOR_NONE : colors[a], dark};
+                gui_palette_t p;
+                theme_derive(&in, &p);
+                CHECK(theme_contrast(p.color_foreground, p.color_background) >= 7.0f &&
+                          theme_contrast(p.color_active_foreground, p.color_active_background) >= 7.0f,
+                      "text contrast, base %08x accent %08x dark %d", (unsigned)in.base, (unsigned)in.accent, dark);
+                CHECK(theme_contrast(p.color_highlight_primary, p.color_active_background) >= 3.0f,
+                      "accent contrast, base %08x accent %08x dark %d", (unsigned)in.base, (unsigned)in.accent, dark);
+            }
+        }
+    }
+}
+
+// Device identity color → default base and accent (THEMES.md, section 2)
+static void test_theme_identity(void) {
+    static const struct {
+        uint8_t   identity;
+        pax_col_t base;
+        pax_col_t accent;
+    } cases[] = {
+        {DEVICE_VARIANT_COLOR_NONE, THEME_COLOR_BLACK, THEME_COLOR_NONE},
+        {DEVICE_VARIANT_COLOR_BLACK, THEME_COLOR_BLACK, THEME_COLOR_NONE},
+        {DEVICE_VARIANT_COLOR_WHITE, THEME_COLOR_BLACK, THEME_COLOR_NONE},
+        {DEVICE_VARIANT_COLOR_CYBERDECK, THEME_COLOR_BLACK, THEME_COLOR_GOLD},
+        {DEVICE_VARIANT_COLOR_RED_CYBERDECK, THEME_COLOR_RED, THEME_COLOR_GOLD},
+        {DEVICE_VARIANT_COLOR_RED_WHITE, THEME_COLOR_RED, THEME_COLOR_NONE},
+        {DEVICE_VARIANT_COLOR_BLACK_GREEN, THEME_COLOR_BLACK, THEME_COLOR_GREEN},
+        {DEVICE_VARIANT_COLOR_COMMODORE, THEME_COLOR_COMMODORE_BLUE, THEME_COLOR_COMMODORE_RED},
+        {DEVICE_VARIANT_COLOR_DEFEEST, THEME_COLOR_BLUE, THEME_COLOR_YELLOW},
+        {DEVICE_VARIANT_COLOR_YELLOW_RED, THEME_COLOR_YELLOW, THEME_COLOR_RED},
+        {DEVICE_VARIANT_COLOR_ORANGE_CYBERDECK, THEME_COLOR_ORANGE, THEME_COLOR_NONE},
+        {DEVICE_VARIANT_COLOR_CUSTOM, THEME_COLOR_BLACK, THEME_COLOR_NONE},
+        {0x7F, THEME_COLOR_BLACK, THEME_COLOR_NONE},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        pax_col_t base, accent;
+        theme_default_from_identity(cases[i].identity, &base, &accent);
+        CHECK(base == cases[i].base && accent == cases[i].accent, "identity color 0x%02x: base %08x accent %08x",
+              cases[i].identity, (unsigned)base, (unsigned)accent);
+    }
+}
+
 int main(void) {
     test_input();
     test_theme();
+    test_theme_derive_fixed();
+    test_theme_derive_rules();
+    test_theme_identity();
     printf("%s: %s\n", HOST_DEVICE, unit_failures ? "FAILED" : "all checks passed");
     return unit_failures ? 1 : 0;
 }
