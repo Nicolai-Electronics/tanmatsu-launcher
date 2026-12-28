@@ -3,9 +3,7 @@ dependencies:
   espressif/cjson: "^1.7.19"
   badgeteam/badge-bsp: "=2.2.1"
   robotman2412/pax-gfx: "=2.2.3"
-  robotman2412/pax-codecs:
-    version: "=1.0.1"
-    override_path: "../components/robotman2412__pax-codecs"
+  robotman2412/pax-codecs: "=1.0.2"
   badgeteam/appfs: "=2.1.0"
   badgeteam/custom-certificates: "=1.1.0"
   nicolaielectronics/wifi-manager: "=0.4.2"
