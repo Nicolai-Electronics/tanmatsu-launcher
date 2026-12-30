@@ -406,7 +406,13 @@ size_t create_list_of_apps_from_directory(app_t** out_list, size_t list_size, co
             }
             if (!already_in_list) {
                 app_t* app = create_app(path, entry->d_name);
-                if (app != NULL && count < list_size) {
+                if (app != NULL && app->name == NULL) {
+                    // Without a name the menu does not show it, and it would hide the same app in the next location
+                    ESP_LOGW(TAG, "Ignoring %s/%s: no usable metadata", path, entry->d_name);
+                    free_app(app);
+                    app = NULL;
+                }
+                if (app != NULL) {
                     out_list[count++] = app;
                 }
             }
