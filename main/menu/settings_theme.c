@@ -21,6 +21,7 @@ typedef enum {
     ROW_DARK,
     ROW_BASE,
     ROW_ACCENT,
+    ROW_BACKGROUND,
     ROW_RESET,
 } row_t;
 
@@ -175,10 +176,34 @@ static void on_choice(pgui_elem_t* list) {
     gui_screen_exit(theme_screen, 0);
 }
 
-static void pick_color(pick_t pick) {
+// Runs a list of choices (radio items) until one is picked or the user goes back, then deletes it
+static void run_choice_list(pgui_elem_t* list, char* title) {
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
+#else
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ⏎ Select"}};
+#endif
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_COLORS), title}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_right,
+        .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+    };
     gui_screen_t* parent = theme_screen;
-    picking              = pick;
-    choice_count         = 0;
+    theme_screen         = &screen;
+    gui_screen_run(&screen);
+    theme_screen = parent;
+    pgui_delete_recursive(list);
+}
+
+static void pick_color(pick_t pick) {
+    picking      = pick;
+    choice_count = 0;
 
     char      automatic[48];
     pax_col_t auto_base, auto_accent;
@@ -260,29 +285,42 @@ static void pick_color(pick_t pick) {
     gui_container_select(list, selected);
     pgui_set_callback(list, on_choice);
 
-#if defined(GAMEPAD_UI)
-    gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Back"}};
-    gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Select"}};
-#else
-    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Back"}};
-    gui_element_icontext_t footer_right[] = {{NULL, "↑ / ↓ | ⏎ Select"}};
-#endif
-    gui_screen_t screen = {
-        .root               = list,
-        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_COLORS), pick == PICK_BASE ? "Color" : "Accent"}}),
-        .header_count       = 1,
-        .footer_left        = footer_left,
-        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
-        .footer_right       = footer_right,
-        .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
-    };
-    theme_screen = &screen;
-    gui_screen_run(&screen);
-    theme_screen = parent;
-    pgui_delete_recursive(list);
+    run_choice_list(list, pick == PICK_BASE ? "Color" : "Accent");
     for (size_t i = 0; i < choice_count; i++) {
         free_swatch(&choice_swatches[i]);
     }
+}
+
+// ---- Background list -----------------------------------------------------------------------------------------------
+
+static char const* const background_names[GUI_BACKGROUND_COUNT] = {"Plain", "Hexagons"};
+
+static void on_background(pgui_elem_t* list) {
+    pgui_elem_t* item = pgui_child_get(list, pgui_get_selection(list));
+    if (item != NULL) {
+        theme_set_background((uintptr_t)pgui_get_userdata(item));
+        apply_theme();
+    }
+    gui_screen_exit(theme_screen, 0);
+}
+
+static void pick_background(void) {
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return;
+    }
+    uint8_t current = theme_get_background();
+    for (uintptr_t i = 0; i < GUI_BACKGROUND_COUNT; i++) {
+        pgui_elem_t* item = gui_list_item_new(background_names[i], NULL);
+        if (item != NULL) {
+            pgui_set_userdata(item, (void*)i);
+            gui_item_set_check(item, GUI_CHECK_RADIO, i == current);
+            pgui_child_append(list, item);
+        }
+    }
+    gui_container_select(list, current);
+    pgui_set_callback(list, on_background);
+    run_choice_list(list, "Background");
 }
 
 // ---- Settings list -------------------------------------------------------------------------------------------------
@@ -310,6 +348,9 @@ static void update_rows(pgui_elem_t* list) {
                 make_swatch(&accent_swatch, swatch_color(PICK_ACCENT));
                 gui_item_set_icon(item, pax_buf_get_width(&accent_swatch) > 0 ? &accent_swatch : NULL);
                 break;
+            case ROW_BACKGROUND:
+                gui_item_set_value(item, background_names[theme_get_background()]);
+                break;
             default:
                 break;
         }
@@ -334,6 +375,9 @@ static void on_accept(pgui_elem_t* list) {
             break;
         case ROW_ACCENT:
             pick_color(PICK_ACCENT);
+            break;
+        case ROW_BACKGROUND:
+            pick_background();
             break;
         case ROW_RESET:
             nvs_settings_set_theme_dark(false);
@@ -375,6 +419,9 @@ void menu_settings_theme(void) {
     if (display_has_color()) {
         add_row(list, "Color", ROW_BASE);
         add_row(list, "Accent", ROW_ACCENT);
+    }
+    if (!display_is_epaper()) {
+        add_row(list, "Background", ROW_BACKGROUND);
     }
     add_row(list, "Reset to automatic", ROW_RESET);
 

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "gui_background.h"
 #include "gui_element_icontext.h"
 #include "pax_gfx.h"
 
@@ -12,8 +13,8 @@ void gui_header_draw(pax_buf_t* pax_buffer, gui_theme_t* theme, gui_element_icon
     int buffer_width = pax_buf_get_width(pax_buffer);
     int box_height   = style->height + (style->vertical_margin * 2);
 
-    pax_draw_rect(pax_buffer, style->palette.color_background, style->horizontal_margin, style->vertical_margin,
-                  buffer_width - (style->horizontal_margin * 2), box_height);
+    gui_background_fill(pax_buffer, theme, style->horizontal_margin, style->vertical_margin,
+                        buffer_width - (style->horizontal_margin * 2), box_height);
 
     pax_draw_line(pax_buffer, style->palette.color_foreground, style->horizontal_margin, box_height,
                   buffer_width - (style->horizontal_margin * 2), box_height);

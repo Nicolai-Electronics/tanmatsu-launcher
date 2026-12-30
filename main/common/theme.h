@@ -14,3 +14,7 @@ void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent);
 
 // The derivation inputs from the settings, with automatic colors resolved
 void theme_get_input(theme_input_t* out);
+
+// The background pattern (GUI_BACKGROUND_*); apply with theme_initialize()
+uint8_t theme_get_background(void);
+void    theme_set_background(uint8_t pattern);

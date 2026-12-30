@@ -19,6 +19,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "gui_background.h"
 #include "gui_elements.h"
 #include "gui_menu.h"
 #include "gui_style.h"
@@ -183,9 +184,9 @@ static void draw_status(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
     pax_vec2_t    position    = menu_calc_position(buffer, theme);
     if (wifi_stack_get_task_done()) {
         if (pax_buf_get_height(buffer) >= 480) {
-            pax_simple_rect(buffer, theme->menu.palette.color_background, position.x0,
-                            pax_buf_get_height(buffer) - theme->footer.height - theme->footer.vertical_margin - 18 * 3,
-                            pax_buf_get_width(buffer) - position.x0 * 2, 18 * 2);
+            gui_background_fill(buffer, theme, position.x0,
+                                pax_buf_get_height(buffer) - theme->footer.height - theme->footer.vertical_margin - 18 * 3,
+                                pax_buf_get_width(buffer) - position.x0 * 2, 18 * 2);
             if (wifi_stack_get_version_mismatch()) {
                 pax_draw_text(
                     buffer, 0xFF999900, theme->footer.text_font, 16, position.x0,

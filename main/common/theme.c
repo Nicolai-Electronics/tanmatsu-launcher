@@ -245,6 +245,18 @@ void theme_initialize(void) {
     theme.menu.grid_horizontal_count = 3;
     theme.menu.grid_vertical_count   = 1;
 #endif
+
+    theme.background_pattern = display_is_epaper() ? GUI_BACKGROUND_PLAIN : theme_get_background();
+}
+
+uint8_t theme_get_background(void) {
+    uint8_t pattern = GUI_BACKGROUND_PLAIN;
+    nvs_settings_get_u8("theme.pattern", GUI_BACKGROUND_PLAIN, &pattern);
+    return pattern < GUI_BACKGROUND_COUNT ? pattern : GUI_BACKGROUND_PLAIN;
+}
+
+void theme_set_background(uint8_t pattern) {
+    nvs_settings_set_u8("theme.pattern", pattern);
 }
 
 gui_theme_t* get_theme(void) {
