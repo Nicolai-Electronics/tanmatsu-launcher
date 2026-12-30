@@ -20,6 +20,7 @@
 #include "bsp/power.h"
 #include "bsp/rtc.h"
 #include "bsp/storage.h"
+#include "cJSON.h"
 #include "chakrapetchmedium.h"
 #include "common/device.h"
 #include "common/display.h"
@@ -403,7 +404,14 @@ esp_err_t check_i2c_bus(void) {
     return ESP_OK;
 }
 
+// JSON trees (the repository's project lists) are many small allocations, which would otherwise all go to internal RAM
+static void* json_malloc(size_t size) {
+    return heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
+}
+
 void app_main(void) {
+    cJSON_InitHooks(&(cJSON_Hooks){.malloc_fn = json_malloc, .free_fn = free});
+
     // Initialize the Non Volatile Storage service
     esp_err_t res = nvs_flash_init();
     if (res == ESP_ERR_NVS_NO_FREE_PAGES || res == ESP_ERR_NVS_NEW_VERSION_FOUND) {

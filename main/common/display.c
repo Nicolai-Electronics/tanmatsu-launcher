@@ -1,6 +1,7 @@
 #include "common/display.h"
 #include "bsp/display.h"
 #include "esp_err.h"
+#include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "freertos/FreeRTOS.h"
@@ -175,11 +176,27 @@ bool display_has_color(void) {
     return !display_is_initialized() || pax_buf_type_info(fb.type).fmt_type == PAX_BUF_SUBTYPE_COLOR;
 }
 
+// Like pax_buf_init(), but with the pixels in PSRAM: images such as the repository's icons would otherwise fill
+// internal RAM, as they are smaller than CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL
+static bool image_buf_init(pax_buf_t* image, int width, int height, pax_buf_type_t type) {
+    size_t size   = (pax_buf_calc_size_dynamic(width, height, type) + 63) & ~(size_t)63;
+    void*  pixels = heap_caps_aligned_calloc(64, 1, size, MALLOC_CAP_SPIRAM);
+    if (pixels == NULL) {
+        return pax_buf_init(image, NULL, width, height, type);
+    }
+    if (!pax_buf_init(image, pixels, width, height, type)) {
+        free(pixels);
+        return false;
+    }
+    image->do_free = true;  // pax_buf_destroy() frees the pixels
+    return true;
+}
+
 bool display_image_init(pax_buf_t* image, int width, int height) {
     if (!display_is_palette()) {
-        return pax_buf_init(image, NULL, width, height, PAX_BUF_32_8888ARGB);
+        return image_buf_init(image, width, height, PAX_BUF_32_8888ARGB);
     }
-    if (!pax_buf_init(image, NULL, width, height, fb.type)) {
+    if (!image_buf_init(image, width, height, fb.type)) {
         return false;
     }
     pax_buf_set_palette_rom(image, fb.palette, fb.palette_size);
@@ -187,9 +204,6 @@ bool display_image_init(pax_buf_t* image, int width, int height) {
 }
 
 bool display_image_decode_png_fd(pax_buf_t* image, FILE* fd) {
-    if (!display_is_palette()) {
-        return pax_decode_png_fd(image, fd, PAX_BUF_32_8888ARGB, 0);
-    }
     pax_png_info_t info;
     if (!pax_info_png_fd(&info, fd) || fseek(fd, 0, SEEK_SET) != 0 ||
         !display_image_init(image, info.width, info.height)) {
@@ -203,9 +217,6 @@ bool display_image_decode_png_fd(pax_buf_t* image, FILE* fd) {
 }
 
 bool display_image_decode_png_buf(pax_buf_t* image, void const* png, size_t png_len) {
-    if (!display_is_palette()) {
-        return pax_decode_png_buf(image, png, png_len, PAX_BUF_32_8888ARGB, 0);
-    }
     pax_png_info_t info;
     if (!pax_info_png_buf(&info, png, png_len) || !display_image_init(image, info.width, info.height)) {
         return false;
