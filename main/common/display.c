@@ -1,6 +1,9 @@
 #include "common/display.h"
+#include <stdlib.h>
+#include <string.h>
 #include "bsp/display.h"
 #include "esp_err.h"
+#include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "freertos/FreeRTOS.h"
@@ -215,4 +218,19 @@ bool display_image_decode_png_buf(pax_buf_t* image, void const* png, size_t png_
         return false;
     }
     return true;
+}
+
+void display_image_move_to_spiram(pax_buf_t* image) {
+    if (!image->do_free) {
+        return;
+    }
+    size_t size =
+        pax_buf_calc_size_dynamic(pax_buf_get_width_raw(image), pax_buf_get_height_raw(image), pax_buf_get_type(image));
+    void* mem = heap_caps_aligned_alloc(64, (size + 63) & ~(size_t)63, MALLOC_CAP_SPIRAM);
+    if (mem == NULL) {
+        return;
+    }
+    memcpy(mem, pax_buf_get_pixels(image), size);
+    free(image->buf);
+    image->buf = mem;
 }
