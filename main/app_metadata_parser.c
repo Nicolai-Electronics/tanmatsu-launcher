@@ -406,6 +406,10 @@ size_t create_list_of_apps_from_directory(app_t** out_list, size_t list_size, co
             }
             if (!already_in_list) {
                 app_t* app = create_app(path, entry->d_name);
+                if (app != NULL && app->name == NULL) {
+                    free_app(app);  // No metadata: must not hide the same app in the next location
+                    continue;
+                }
                 if (app != NULL && count < list_size) {
                     out_list[count++] = app;
                 }
