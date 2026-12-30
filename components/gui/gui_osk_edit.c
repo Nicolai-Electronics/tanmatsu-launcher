@@ -44,8 +44,6 @@ esp_err_t gui_osk_edit_init(gui_osk_ctx_t* kb_ctx, pax_buf_t* pax_buffer, gui_pa
     pax_simple_rect(pax_buffer, bgColor, aPosX, aPosY, aWidth, aHeight);
     pax_outline_rect(pax_buffer, borderColor, aPosX, aPosY, aWidth, aHeight);
     pax_simple_rect(pax_buffer, titleBgColor, aPosX, aPosY, aWidth, titleHeight);
-    pax_simple_line(pax_buffer, titleColor, aPosX + 1, aPosY + titleHeight, aPosX + aWidth - 2,
-                    aPosY + titleHeight - 1);
     // pax_clip(pax_buffer, aPosX + 1, aPosY + 1, aWidth - 2, titleHeight - 2);
     if (aTitle != NULL) {
         pax_draw_text(pax_buffer, titleColor, font, font->default_size, aPosX + 1, aPosY + 1, aTitle);
