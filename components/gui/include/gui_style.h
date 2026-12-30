@@ -70,4 +70,9 @@ typedef struct {
     gui_progressbar_style_t progressbar;
     gui_element_style_t     chat;
     bool                    show_clock;
+    uint8_t                 background_pattern;  // GUI_BACKGROUND_*
 } gui_theme_t;
+
+#define GUI_BACKGROUND_PLAIN    0
+#define GUI_BACKGROUND_HEXAGONS 1
+#define GUI_BACKGROUND_COUNT    2

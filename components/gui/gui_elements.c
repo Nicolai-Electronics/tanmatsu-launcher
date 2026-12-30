@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "gui_background.h"
 #include "gui_menu.h"
 #include "pax_gfx.h"
 
@@ -104,7 +105,7 @@ static void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme
         if (xv + w > pax_buf_get_width(pax_buffer)) {
             w = pax_buf_get_width(pax_buffer) - xv;  // The value's box reaches 1 px past the row: keep it on screen
         }
-        pax_simple_rect(pax_buffer, theme->menu.palette.color_background, xl, y, w, h);
+        gui_background_fill(pax_buffer, theme, xl, y, w, h);
         pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font, theme->menu.text_height,
                       xl + horizontal_padding + icon_width, y + text_offset, item->label);
         if (selected) {
@@ -113,7 +114,7 @@ static void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme
             pax_draw_text(pax_buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font,
                           theme->menu.text_height, xv + horizontal_padding, y + text_offset, item->value);
         } else {
-            pax_simple_rect(pax_buffer, theme->menu.palette.color_background, xv, y, w, h);
+            gui_background_fill(pax_buffer, theme, xv, y, w, h);
             pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font,
                           theme->menu.text_height, xv + horizontal_padding, y + text_offset, item->value);
         }
@@ -132,8 +133,8 @@ static void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme
                                current_position_y + text_offset, item->right_aligned_text);
             }
         } else {
-            pax_simple_rect(pax_buffer, theme->menu.palette.color_background, position.x0 + 1, current_position_y,
-                            (width)-2, theme->menu.list_entry_height);
+            gui_background_fill(pax_buffer, theme, position.x0 + 1, current_position_y, (width)-2,
+                                theme->menu.list_entry_height);
             pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font,
                           theme->menu.text_height, position.x0 + horizontal_padding + icon_width,
                           current_position_y + text_offset, item->label);
@@ -170,8 +171,7 @@ static void menu_render_grid_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_
                       theme->menu.text_height, item_position_x + ((entry_width - text_size.x) / 2),
                       item_position_y + text_offset, item->label);
     } else {
-        pax_simple_rect(pax_buffer, theme->menu.palette.color_background, item_position_x, item_position_y, entry_width,
-                        entry_height);
+        gui_background_fill(pax_buffer, theme, item_position_x, item_position_y, entry_width, entry_height);
         // pax_clip(pax_buffer, item_position_x, item_position_y, entry_width, entry_height);
         pax_draw_text(pax_buffer, theme->menu.palette.color_foreground, theme->menu.text_font, theme->menu.text_height,
                       item_position_x + ((entry_width - text_size.x) / 2), item_position_y + text_offset, item->label);
@@ -348,7 +348,7 @@ static void container_draw(pax_buf_t* gfx, pax_vec2i pos, pgui_elem_t* elem, pgu
                       ((cell % columns) * (entry_width + gtheme->menu.horizontal_margin));
             float y = pos.y + gtheme->menu.vertical_margin +
                       ((cell / columns) * (entry_height + gtheme->menu.vertical_margin));
-            pax_simple_rect(gfx, gtheme->menu.palette.color_background, x, y, entry_width, entry_height);
+            gui_background_fill(gfx, gtheme, x, y, entry_width, entry_height);
         }
     }
     if (count > max_items) {
