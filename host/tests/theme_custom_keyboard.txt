@@ -37,6 +37,7 @@ key return
 shot theme_custom
 key down
 key down
+key down
 key return
 shot theme_reset
 key esc

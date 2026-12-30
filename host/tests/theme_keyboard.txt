@@ -28,6 +28,7 @@ key up
 key return
 shot theme_gold
 key down
+key down
 key return
 shot theme_reset
 key esc
