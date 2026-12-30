@@ -380,7 +380,7 @@ static void on_accept(pgui_elem_t* list) {
             pick_background();
             break;
         case ROW_RESET:
-            nvs_settings_set_theme_dark(false);
+            nvs_settings_set_theme_dark(true);
             nvs_settings_set_theme_base(THEME_COLOR_NONE);
             nvs_settings_set_theme_accent(THEME_COLOR_NONE);
             apply_theme();
