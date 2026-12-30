@@ -20,6 +20,7 @@
 #define heap_caps_calloc(n, size, caps)    calloc(n, size)
 #define heap_caps_realloc(ptr, size, caps) realloc(ptr, size)
 #define heap_caps_free(ptr)                free(ptr)
+#define heap_caps_aligned_alloc(alignment, size, caps) aligned_alloc(alignment, size)
 
 size_t heap_caps_get_free_size(uint32_t caps);
 size_t heap_caps_get_total_size(uint32_t caps);

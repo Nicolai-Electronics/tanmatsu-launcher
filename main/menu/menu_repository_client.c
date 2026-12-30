@@ -206,6 +206,7 @@ static pax_buf_t* decode_base64_icon(const char* base64_data) {
         free(png_data);
         return NULL;
     }
+    display_image_move_to_spiram(icon);
 
     free(png_data);
     return icon;
@@ -216,6 +217,7 @@ static pax_buf_t* create_placeholder_icon(void) {
     pax_buf_t* icon = calloc(1, sizeof(pax_buf_t));
     if (icon == NULL) return NULL;
     display_image_init(icon, ICON_WIDTH, ICON_HEIGHT);
+    display_image_move_to_spiram(icon);
     return icon;
 }
 
@@ -356,6 +358,7 @@ static void load_all_icons(cJSON* json_projects) {
                     if (http_session_download_ram(session, url, &png_data, &png_size) && png_data != NULL) {
                         pax_buf_t* icon = calloc(1, sizeof(pax_buf_t));
                         if (icon != NULL && display_image_decode_png_buf(icon, png_data, png_size)) {
+                            display_image_move_to_spiram(icon);
                             icon_cache[idx] = icon;
                         } else {
                             free(icon);

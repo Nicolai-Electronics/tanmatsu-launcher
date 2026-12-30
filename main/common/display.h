@@ -20,3 +20,5 @@ bool display_image_init(pax_buf_t* image, int width, int height);
 // Decode a PNG into an image; on palette displays its colors are mapped onto the closest palette colors.
 bool display_image_decode_png_fd(pax_buf_t* image, FILE* fd);
 bool display_image_decode_png_buf(pax_buf_t* image, void const* png, size_t png_len);
+// Move the pixels of an image to PSRAM; they stay where they are when there is no PSRAM.
+void display_image_move_to_spiram(pax_buf_t* image);

@@ -20,6 +20,7 @@
 #include "bsp/power.h"
 #include "bsp/rtc.h"
 #include "bsp/storage.h"
+#include "cJSON.h"
 #include "chakrapetchmedium.h"
 #include "common/device.h"
 #include "common/display.h"
@@ -33,6 +34,7 @@
 #include "esp_app_desc.h"
 #include "esp_err.h"
 #include "esp_heap_caps.h"
+#include "esp_heap_caps_init.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_types.h"
 #include "esp_log.h"
@@ -403,7 +405,39 @@ esp_err_t check_i2c_bus(void) {
     return ESP_OK;
 }
 
+static void* json_malloc(size_t size) {
+    return heap_caps_malloc_prefer(size, 2, MALLOC_CAP_DEFAULT | MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
+}
+
+#if CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL
+static void reserve_internal_memory(size_t size) {
+    while (size > 0) {
+        size_t chunk = heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        if (chunk > size) {
+            chunk = size;
+        }
+        uint8_t* pool = chunk > 0 ? heap_caps_malloc(chunk, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL) : NULL;
+        if (pool == NULL) {
+            ESP_LOGE(TAG, "Failed to reserve internal memory");
+            return;
+        }
+        const uint32_t caps[] = {0, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL, MALLOC_CAP_8BIT | MALLOC_CAP_32BIT};
+        if (heap_caps_add_region_with_caps(caps, (intptr_t)pool, (intptr_t)pool + chunk - 1) != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to register reserved internal memory");
+            heap_caps_free(pool);
+            return;
+        }
+        size -= chunk;
+    }
+}
+#endif
+
 void app_main(void) {
+#if CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL
+    reserve_internal_memory(CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL);
+#endif
+    cJSON_InitHooks(&(cJSON_Hooks){.malloc_fn = json_malloc, .free_fn = free});
+
     // Initialize the Non Volatile Storage service
     esp_err_t res = nvs_flash_init();
     if (res == ESP_ERR_NVS_NO_FREE_PAGES || res == ESP_ERR_NVS_NEW_VERSION_FOUND) {
