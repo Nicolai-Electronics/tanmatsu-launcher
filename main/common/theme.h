@@ -8,7 +8,8 @@
 void         theme_initialize(void);
 gui_theme_t* get_theme(void);
 
-// The colors used when the user has chosen none: from the device identity on Tanmatsu, black elsewhere.
+// The colors used when the user has chosen none: from the device identity on Tanmatsu, blue with an orange accent
+// on Hackaday 2025, purple with a gold accent on MCH2022, black elsewhere.
 // out_accent is THEME_COLOR_NONE for the default accent.
 void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent);
 

@@ -22,6 +22,12 @@ void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent) {
     if (read_device_identity(&identity) == ESP_OK) {
         theme_default_from_identity(identity.color, out_base, out_accent);
     }
+#elif defined(CONFIG_BSP_TARGET_HACKADAY2025)
+    *out_base   = THEME_COLOR_BLUE;
+    *out_accent = THEME_COLOR_ORANGE;
+#elif defined(CONFIG_BSP_TARGET_MCH2022)
+    *out_base   = THEME_COLOR_PURPLE;
+    *out_accent = THEME_COLOR_GOLD;
 #endif
 }
 
