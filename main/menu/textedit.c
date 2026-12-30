@@ -41,14 +41,8 @@ void menu_textedit(pax_buf_t* buffer, gui_theme_t* theme, const char* title, cha
     float         h         = fminf(180, available);
     float         x         = (pax_buf_get_width(buffer) - w) / 2;
     float         y         = h < 180 ? top + (available - h) / 2 : (pax_buf_get_height(buffer) - h) / 2;
-    gui_osk_edit_init(&kb_ctx, buffer, x, y, w, h, h < 180 ? NULL : title, h < 180 ? NULL : "", text, size);
-#if defined(CONFIG_BSP_TARGET_KAMI)
-    // The keyboard's own blues don't exist on the e-paper: the theme's black, white and red (palette indices there)
-    kb_ctx.text_col     = theme->palette.color_foreground;
-    kb_ctx.bg_col       = theme->palette.color_background;
-    kb_ctx.sel_col      = theme->menu.palette.color_highlight_primary;
-    kb_ctx.sel_text_col = theme->palette.color_background;
-#endif
+    gui_osk_edit_init(&kb_ctx, buffer, &theme->palette, x, y, w, h, h < 180 ? NULL : title, h < 180 ? NULL : "", text,
+                      size);
     gui_osk_edit_loop(&kb_ctx, buffer, NULL);
     display_blit_buffer(buffer);
 
