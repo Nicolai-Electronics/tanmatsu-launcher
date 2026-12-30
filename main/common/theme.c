@@ -31,6 +31,14 @@ void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent) {
 #endif
 }
 
+bool theme_get_automatic_dark(void) {
+#if defined(CONFIG_BSP_TARGET_TANMATSU) || defined(CONFIG_BSP_TARGET_MCH2022) || defined(CONFIG_BSP_TARGET_HACKADAY2025)
+    return true;
+#else
+    return false;
+#endif
+}
+
 void theme_get_input(theme_input_t* out) {
     pax_col_t auto_base, auto_accent;
     theme_get_automatic_colors(&auto_base, &auto_accent);
@@ -39,7 +47,7 @@ void theme_get_input(theme_input_t* out) {
     bool     dark   = false;
     nvs_settings_get_theme_base(&base);
     nvs_settings_get_theme_accent(&accent);
-    nvs_settings_get_theme_dark(&dark);
+    nvs_settings_get_theme_dark(theme_get_automatic_dark(), &dark);
     out->base   = base != THEME_COLOR_NONE ? base : auto_base;
     out->accent = accent != THEME_COLOR_NONE ? accent : auto_accent;
     out->dark   = dark && !display_is_epaper();  // E-paper is light only

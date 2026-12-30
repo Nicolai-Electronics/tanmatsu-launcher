@@ -332,7 +332,7 @@ static void update_rows(pgui_elem_t* list) {
         switch ((row_t)(size_t)pgui_get_userdata(item)) {
             case ROW_DARK: {
                 bool dark = false;
-                nvs_settings_get_theme_dark(&dark);
+                nvs_settings_get_theme_dark(theme_get_automatic_dark(), &dark);
                 gui_item_set_check(item, GUI_CHECK_BOX, dark);
                 break;
             }
@@ -365,7 +365,7 @@ static void on_accept(pgui_elem_t* list) {
     switch ((row_t)(size_t)pgui_get_userdata(item)) {
         case ROW_DARK: {
             bool dark = false;
-            nvs_settings_get_theme_dark(&dark);
+            nvs_settings_get_theme_dark(theme_get_automatic_dark(), &dark);
             nvs_settings_set_theme_dark(!dark);
             apply_theme();
             break;
@@ -380,7 +380,7 @@ static void on_accept(pgui_elem_t* list) {
             pick_background();
             break;
         case ROW_RESET:
-            nvs_settings_set_theme_dark(true);
+            nvs_settings_set_theme_dark(theme_get_automatic_dark());
             nvs_settings_set_theme_base(THEME_COLOR_NONE);
             nvs_settings_set_theme_accent(THEME_COLOR_NONE);
             apply_theme();

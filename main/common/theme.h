@@ -13,6 +13,9 @@ gui_theme_t* get_theme(void);
 // out_accent is THEME_COLOR_NONE for the default accent.
 void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent);
 
+// Dark mode when the user has chosen none: on for Tanmatsu, MCH2022 and Hackaday 2025, off elsewhere
+bool theme_get_automatic_dark(void);
+
 // The derivation inputs from the settings, with automatic colors resolved
 void theme_get_input(theme_input_t* out);
 
