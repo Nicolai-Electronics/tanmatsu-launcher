@@ -2,7 +2,6 @@
 # cache, details, move question, delete
 devices mch2022 kami
 apps on
-key right
 key gamepad_a
 shot list
 key down

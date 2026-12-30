@@ -3,7 +3,6 @@
 devices mch2022 kami
 apps on
 key right
-key right
 key gamepad_a
 shot no_wifi
 key gamepad_b

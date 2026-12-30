@@ -3,7 +3,6 @@
 devices tanmatsu hackaday2025
 apps on
 key right
-key right
 key return
 shot no_wifi
 key esc

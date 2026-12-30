@@ -2,7 +2,6 @@
 devices esp32-p4-function-ev-board
 key right
 key right
-key right
 key return
 key return
 key return

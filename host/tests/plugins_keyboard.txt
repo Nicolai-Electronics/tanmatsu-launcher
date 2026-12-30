@@ -2,7 +2,6 @@
 devices tanmatsu
 key right
 key right
-key right
 key return
 key down
 key right

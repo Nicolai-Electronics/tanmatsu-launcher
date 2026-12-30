@@ -1,8 +1,7 @@
 # Apps list and app details with the test apps (host/apps): footers per app type, start (fails on the host), cache,
-# favorite, autostart, details, move question, delete, favorites (keyboard)
+# favorite, autostart, details, move question, delete, the favorite on the home screen (keyboard)
 devices tanmatsu hackaday2025
 apps on
-key right
 key return
 shot list
 key down
@@ -67,11 +66,5 @@ shot delete_cancelled
 key f5
 key f4
 shot deleted
-key esc
-key left
-key return
-shot favorites
-key down
-shot favorites_down
 key esc
 shot home

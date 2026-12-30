@@ -2,7 +2,6 @@
 devices mch2022 kami
 key right
 key right
-key right
 key gamepad_a
 shot settings
 key down

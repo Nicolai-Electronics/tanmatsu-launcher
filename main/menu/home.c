@@ -60,7 +60,6 @@ typedef enum {
     ACTION_RADIO_OTA,
     ACTION_DOWNLOAD_ICONS,
     ACTION_APPS,
-    ACTION_FAVORITES,
     ACTION_NAMETAG,
     ACTION_REPOSITORY,
     ACTION_SETTINGS,
@@ -106,10 +105,7 @@ static void execute_action(menu_home_action_t action) {
             esp_restart();
             break;
         case ACTION_APPS:
-            menu_apps(false);
-            break;
-        case ACTION_FAVORITES:
-            menu_apps(true);
+            menu_apps();
             break;
         case ACTION_NAMETAG:
             menu_nametag(fb, theme);
@@ -287,9 +283,8 @@ static void on_accept(pgui_elem_t* container) {
     } else {
         execute_action((menu_home_action_t)action);
     }
-    // Favorites can be added or removed in Apps, Favorites and Repository
-    if (action >= ACTION_FAVORITE_APP || action == ACTION_APPS || action == ACTION_FAVORITES ||
-        action == ACTION_REPOSITORY) {
+    // Favorites can be added or removed in Apps and Repository
+    if (action >= ACTION_FAVORITE_APP || action == ACTION_APPS || action == ACTION_REPOSITORY) {
         gui_screen_exit(state->screen, HOME_REBUILD);
     }
 }
@@ -382,14 +377,11 @@ static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const
 
 static void build_menu(menu_t* menu, home_state_t* state) {
     menu_initialize(menu);
-    // The favorite apps first; the Favorites tile only while there are none
+    // The favorite apps first
     for (size_t i = 0; i < state->favorite_count; i++) {
         app_t* app = state->favorites[i];
         menu_insert_item_icon(menu, app->name, NULL, (void*)(ACTION_FAVORITE_APP + i), -1,
                               app->icon != NULL ? app->icon : get_icon(ICON_APPS));
-    }
-    if (state->favorite_count == 0) {
-        menu_insert_item_icon(menu, "Favorites", NULL, (void*)ACTION_FAVORITES, -1, get_icon(ICON_FAVORITE));
     }
     menu_insert_item_icon(menu, "Apps", NULL, (void*)ACTION_APPS, -1, get_icon(ICON_APPS));
     if (access("/sd/nametag.png", F_OK) == 0 || access("/int/nametag.png", F_OK) == 0) {

@@ -2,7 +2,6 @@
 devices tanmatsu hackaday2025
 key right
 key right
-key right
 key return
 key right
 key right

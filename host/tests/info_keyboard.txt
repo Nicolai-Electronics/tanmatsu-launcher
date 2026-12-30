@@ -8,7 +8,6 @@ key esc
 key esc
 key right
 key right
-key right
 key return
 key right
 key right

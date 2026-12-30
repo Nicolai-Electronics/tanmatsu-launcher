@@ -52,10 +52,10 @@ static int compare_apps_by_name(const void* a, const void* b) {
     return strcasecmp(app_a->name, app_b->name);
 }
 
-// The tags shown right of the app's name: [Favorite] (not in the favorites list), [Autostart], and how the app runs
-static void app_right_text(app_t* app, bool favorites_only, char* right_text, size_t size) {
+// The tags shown right of the app's name: [Favorite], [Autostart], and how the app runs
+static void app_right_text(app_t* app, char* right_text, size_t size) {
     right_text[0] = '\0';
-    if (!favorites_only && app->favorite) {
+    if (app->favorite) {
         strlcat(right_text, "[Favorite] ", size);
     }
     if (app->autostart) {
@@ -86,26 +86,23 @@ static void app_right_text(app_t* app, bool favorites_only, char* right_text, si
     }
 }
 
-static void update_right_text(pgui_elem_t* item, bool favorites_only) {
+static void update_right_text(pgui_elem_t* item) {
     char right_text[128];
-    app_right_text(pgui_get_userdata(item), favorites_only, right_text, sizeof(right_text));
+    app_right_text(pgui_get_userdata(item), right_text, sizeof(right_text));
     gui_item_set_right_text(item, right_text);
 }
 
-static pgui_elem_t* create_list(app_t** apps, size_t app_count, bool favorites_only) {
+static pgui_elem_t* create_list(app_t** apps, size_t app_count) {
     pgui_elem_t* list = gui_list_new();
     if (list == NULL) {
         return NULL;
     }
     for (size_t i = 0; i < app_count; i++) {
         if (apps[i] != NULL && apps[i]->slug != NULL && apps[i]->name != NULL) {
-            if (favorites_only && !apps[i]->favorite) {
-                continue;
-            }
             pgui_elem_t* item = gui_list_item_new(apps[i]->name, apps[i]->icon);
             if (item != NULL) {
                 pgui_set_userdata(item, apps[i]);
-                update_right_text(item, favorites_only);
+                update_right_text(item);
                 pgui_child_append(list, item);
             }
         }
@@ -289,7 +286,6 @@ static esp_err_t load_app_to_appfs(app_t* app, const char* firmware_path, const 
 #define APPS_RESULT_RELOAD 1  // Leave the screen to read the list of apps again
 
 typedef struct {
-    bool       favorites_only;
     pax_vec2_t position;
 #if !defined(GAMEPAD_UI)
     // The footer for the selected app, in two copies: a changed footer goes into the other copy, and pointing the
@@ -420,8 +416,7 @@ static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
     if (full && selected_app(screen) == NULL) {
         gui_theme_t* theme = get_theme();
         pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, theme->footer.text_height,
-                      state->position.x0, state->position.y0,
-                      state->favorites_only ? "No favorite apps" : "No apps installed");
+                      state->position.x0, state->position.y0, "No apps installed");
     }
 }
 
@@ -513,20 +508,14 @@ static bool delete_app(app_t* app) {
     return true;
 }
 
-// F3: favorite, Fn+F3: start automatically (one app at most). The rows are updated in place; in the favorites list an
-// app that is no longer a favorite disappears, so that list is read again.
+// F3: favorite, Fn+F3: start automatically (one app at most). The rows are updated in place.
 static gui_screen_input_t toggle_flag(gui_screen_t* screen, app_t* app, bool autostart) {
-    apps_screen_t* state = screen->user_ctx;
     if (autostart) {
         app->autostart = !app->autostart;
         app_autostart_set(app->autostart ? app->slug : NULL);
     } else {
         app->favorite = !app->favorite;
         app_favorite_set(app->slug, app->favorite);
-        if (state->favorites_only) {
-            gui_screen_exit(screen, APPS_RESULT_RELOAD);
-            return GUI_SCREEN_INPUT_HANDLED;
-        }
     }
     for (size_t i = 0; pgui_child_get(screen->root, i) != NULL; i++) {
         pgui_elem_t* item  = pgui_child_get(screen->root, i);
@@ -534,7 +523,7 @@ static gui_screen_input_t toggle_flag(gui_screen_t* screen, app_t* app, bool aut
         if (autostart && other != app) {
             other->autostart = false;  // Another app no longer starts automatically
         }
-        update_right_text(item, state->favorites_only);
+        update_right_text(item);
     }
     return GUI_SCREEN_INPUT_HANDLED;
 }
@@ -596,7 +585,7 @@ static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const
     return GUI_SCREEN_INPUT_REDRAW;
 }
 
-void menu_apps(bool favorites_only) {
+void menu_apps(void) {
     gui_theme_t* theme  = get_theme();
     pax_buf_t*   buffer = display_get_buffer();
 
@@ -613,7 +602,7 @@ void menu_apps(bool favorites_only) {
         size_t number_of_apps     = create_list_of_apps(apps, MAX_NUM_APPS);
         qsort(apps, number_of_apps, sizeof(app_t*), compare_apps_by_name);
 
-        pgui_elem_t* list = create_list(apps, number_of_apps, favorites_only);
+        pgui_elem_t* list = create_list(apps, number_of_apps);
         if (list == NULL) {
             free_list_of_apps(apps, MAX_NUM_APPS);
             return;
@@ -631,13 +620,11 @@ void menu_apps(bool favorites_only) {
         }
 
         apps_screen_t state = {
-            .favorites_only = favorites_only,
-            .position       = menu_calc_position(buffer, theme),
+            .position = menu_calc_position(buffer, theme),
         };
         gui_screen_t screen = {
             .root         = list,
-            .header       = favorites_only ? ((gui_element_icontext_t[]){{get_icon(ICON_FAVORITE), "Favorite apps"}})
-                                           : ((gui_element_icontext_t[]){{get_icon(ICON_APPS), "Apps"}}),
+            .header       = ((gui_element_icontext_t[]){{get_icon(ICON_APPS), "Apps"}}),
             .header_count = 1,
 #if defined(GAMEPAD_UI)
             .footer_left        = footer_left,
