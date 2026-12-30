@@ -3,6 +3,7 @@
 #include <sys/unistd.h>
 #include <time.h>
 #include "addon.h"
+#include "app_management.h"
 #include "apps.h"
 #include "bsp/device.h"
 #include "bsp/display.h"
@@ -66,7 +67,11 @@ typedef enum {
     ACTION_INFORMATION,
     ACTION_USB_MODE,
     ACTION_SENSORS,
+    ACTION_FAVORITE_APP = 0x100,  // + index in favorites
 } menu_home_action_t;
+
+#define MAX_HOME_FAVORITES 32
+#define HOME_REBUILD       1  // gui_screen_run() result: read the favorites again
 
 static void toggle_usb_mode(void) {
     if (bsp_usb_device_mode_get() == BSP_USB_MODE_DEVICE) {
@@ -168,9 +173,12 @@ static void describe_addons(char* description, size_t description_size) {
 }
 
 typedef struct {
-    bool provisioned;
-    bool name_match;
-    bool power_button_latch;
+    bool          provisioned;
+    bool          name_match;
+    bool          power_button_latch;
+    app_t*        favorites[MAX_HOME_FAVORITES];
+    size_t        favorite_count;
+    gui_screen_t* screen;
 } home_state_t;
 
 // The status line under the grid: radio, provisioning and add-on messages (redrawn every time, as before)
@@ -265,11 +273,23 @@ static void is_provisioned(bool* out_provisioned, bool* out_name_match) {
     *out_name_match = strcmp(identity.name, expected_name) == 0;
 }
 
-// Accept on the grid: the selected item's action
+// Accept on the grid: start the selected favorite or run the selected action
 static void on_accept(pgui_elem_t* container) {
-    pgui_elem_t* item = pgui_child_get(container, pgui_get_selection(container));
-    if (item != NULL) {
-        execute_action((menu_home_action_t)pgui_get_userdata(item));
+    home_state_t* state = pgui_get_userdata(container);
+    pgui_elem_t*  item  = pgui_child_get(container, pgui_get_selection(container));
+    if (item == NULL) {
+        return;
+    }
+    uintptr_t action = (uintptr_t)pgui_get_userdata(item);
+    if (action >= ACTION_FAVORITE_APP) {
+        menu_apps_start(state->favorites[action - ACTION_FAVORITE_APP]);
+    } else {
+        execute_action((menu_home_action_t)action);
+    }
+    // Favorites can be added or removed in Apps, Favorites and Repository
+    if (action >= ACTION_FAVORITE_APP || action == ACTION_APPS || action == ACTION_FAVORITES ||
+        action == ACTION_REPOSITORY) {
+        gui_screen_exit(state->screen, HOME_REBUILD);
     }
 }
 
@@ -351,36 +371,46 @@ static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const
             break;
         case BSP_INPUT_NAVIGATION_KEY_SUPER:
             execute_action(ACTION_APPS);
-            break;
+            gui_screen_exit(screen, HOME_REBUILD);
+            return GUI_SCREEN_INPUT_HANDLED;
         default:
             break;
     }
     return GUI_SCREEN_INPUT_REDRAW;
 }
 
-void menu_home(void) {
-    home_state_t state = {0};
-    is_provisioned(&state.provisioned, &state.name_match);
-
-    menu_t menu = {0};
-    menu_initialize(&menu);
-    menu_insert_item_icon(&menu, "Favorites", NULL, (void*)ACTION_FAVORITES, -1, get_icon(ICON_FAVORITE));
-    menu_insert_item_icon(&menu, "Apps", NULL, (void*)ACTION_APPS, -1, get_icon(ICON_APPS));
-    if (access("/sd/nametag.png", F_OK) == 0 || access("/int/nametag.png", F_OK) == 0) {
-        menu_insert_item_icon(&menu, "Nametag", NULL, (void*)ACTION_NAMETAG, -1, get_icon(ICON_BADGE));
+static void build_menu(menu_t* menu, home_state_t* state) {
+    menu_initialize(menu);
+    // The favorite apps first; the Favorites tile only while there are none
+    for (size_t i = 0; i < state->favorite_count; i++) {
+        app_t* app = state->favorites[i];
+        menu_insert_item_icon(menu, app->name, NULL, (void*)(ACTION_FAVORITE_APP + i), -1,
+                              app->icon != NULL ? app->icon : get_icon(ICON_APPS));
     }
-    menu_insert_item_icon(&menu, "Repository", NULL, (void*)ACTION_REPOSITORY, -1, get_icon(ICON_STOREFRONT));
-    menu_insert_item_icon(&menu, "Settings", NULL, (void*)ACTION_SETTINGS, -1, get_icon(ICON_SETTINGS));
+    if (state->favorite_count == 0) {
+        menu_insert_item_icon(menu, "Favorites", NULL, (void*)ACTION_FAVORITES, -1, get_icon(ICON_FAVORITE));
+    }
+    menu_insert_item_icon(menu, "Apps", NULL, (void*)ACTION_APPS, -1, get_icon(ICON_APPS));
+    if (access("/sd/nametag.png", F_OK) == 0 || access("/int/nametag.png", F_OK) == 0) {
+        menu_insert_item_icon(menu, "Nametag", NULL, (void*)ACTION_NAMETAG, -1, get_icon(ICON_BADGE));
+    }
+    menu_insert_item_icon(menu, "Repository", NULL, (void*)ACTION_REPOSITORY, -1, get_icon(ICON_STOREFRONT));
+    menu_insert_item_icon(menu, "Settings", NULL, (void*)ACTION_SETTINGS, -1, get_icon(ICON_SETTINGS));
     if (wifi_stack_get_version_mismatch()) {
-        menu_insert_item_icon(&menu, "Update radio", NULL, (void*)ACTION_RADIO_OTA, -1, get_icon(ICON_SYSTEM_UPDATE));
+        menu_insert_item_icon(menu, "Update radio", NULL, (void*)ACTION_RADIO_OTA, -1, get_icon(ICON_SYSTEM_UPDATE));
     }
     if (get_icons_missing()) {
-        menu_insert_item_icon(&menu, "Download icons", NULL, (void*)ACTION_DOWNLOAD_ICONS, -1,
+        menu_insert_item_icon(menu, "Download icons", NULL, (void*)ACTION_DOWNLOAD_ICONS, -1,
                               get_icon(ICON_DOWNLOADING));
     }
     if (menu_sensors_available()) {
-        menu_insert_item_icon(&menu, "Sensors", NULL, (void*)ACTION_SENSORS, -1, get_icon(ICON_INFO));
+        menu_insert_item_icon(menu, "Sensors", NULL, (void*)ACTION_SENSORS, -1, get_icon(ICON_INFO));
     }
+}
+
+void menu_home(void) {
+    home_state_t state = {0};
+    is_provisioned(&state.provisioned, &state.name_match);
 
 #if defined(GAMEPAD_UI)
     gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_MENU " Settings"}};
@@ -399,17 +429,7 @@ void menu_home(void) {
     gui_element_icontext_t footer_right[] = {{NULL, FOOTER_TEXT("↑ / ↓ / ← / → | ⏎ Select", "⏎ Select")}};
 #endif
 
-#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
-    pgui_elem_t* items = gui_menu_build(&menu, false);
-    gui_list_set_horizontal_keys(items, true);  // Left/Right step through the list too, as before
-#else
-    pgui_elem_t* items = gui_menu_build(&menu, true);
-#endif
-    menu_free(&menu);
-    pgui_set_callback(items, on_accept);
-
     gui_screen_t screen = {
-        .root               = items,
         .header             = ((gui_element_icontext_t[]){{get_icon(ICON_HOME), "Home"}}),
         .header_count       = 1,
         .footer_left        = footer_left,
@@ -420,7 +440,34 @@ void menu_home(void) {
         .on_draw            = draw_status,
         .user_ctx           = &state,
     };
-    while (1) {
-        gui_screen_run(&screen);  // Home never leaves (on_input keeps the back keys)
+    state.screen = &screen;
+
+    uintptr_t selected = ACTION_NONE;
+    while (1) {  // Home never leaves; it only leaves the screen to build the menu again
+        free_list_of_apps(state.favorites, state.favorite_count);
+        state.favorite_count = menu_apps_get_favorites(state.favorites, MAX_HOME_FAVORITES);
+
+        menu_t menu = {0};
+        build_menu(&menu, &state);
+        for (size_t i = 0; i < menu_get_length(&menu); i++) {
+            if ((uintptr_t)menu_get_callback_args(&menu, i) == selected) {
+                menu_set_position(&menu, i);  // Keep the selection on the same item
+            }
+        }
+#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
+        pgui_elem_t* items = gui_menu_build(&menu, false);
+        gui_list_set_horizontal_keys(items, true);  // Left/Right step through the list too, as before
+#else
+        pgui_elem_t* items = gui_menu_build(&menu, true);
+#endif
+        menu_free(&menu);
+        pgui_set_callback(items, on_accept);
+        pgui_set_userdata(items, &state);
+
+        screen.root = items;
+        gui_screen_run(&screen);
+
+        selected = (uintptr_t)pgui_get_userdata(pgui_child_get(items, pgui_get_selection(items)));
+        pgui_delete_recursive(items);  // Before the favorites are freed: the tiles use their icons
     }
 }
