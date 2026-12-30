@@ -8,7 +8,7 @@ key right
 key return
 shot theme
 key return
-shot theme_dark
+shot theme_light
 key return
 key down
 key return

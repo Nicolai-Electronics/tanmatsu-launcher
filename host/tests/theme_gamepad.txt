@@ -8,7 +8,7 @@ key right
 key gamepad_a
 shot theme
 key gamepad_a
-shot theme_dark
+shot theme_light
 key gamepad_a
 key down
 key gamepad_a
