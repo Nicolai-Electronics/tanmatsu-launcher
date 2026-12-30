@@ -10,6 +10,7 @@
 #include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_mac.h"
+#include "esp_random.h"
 #include "esp_system.h"
 
 void esp_restart(void) {
@@ -23,6 +24,14 @@ uint32_t esp_get_free_heap_size(void) {
 
 uint32_t esp_get_minimum_free_heap_size(void) {
     return 4 * 1024 * 1024;
+}
+
+uint32_t esp_random(void) {
+    static uint32_t state  = 0x12345678u;
+    state                 ^= state << 13;
+    state                 ^= state >> 17;
+    state                 ^= state << 5;
+    return state;
 }
 
 size_t heap_caps_get_free_size(uint32_t caps) {
