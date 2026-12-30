@@ -659,3 +659,27 @@ void menu_apps(bool favorites_only) {
         free_list_of_apps(apps, MAX_NUM_APPS);
     }
 }
+
+size_t menu_apps_get_favorites(app_t** out_list, size_t list_size) {
+    app_t** apps = calloc(MAX_NUM_APPS, sizeof(app_t*));
+    if (apps == NULL) {
+        return 0;
+    }
+    size_t number_of_apps = create_list_of_apps(apps, MAX_NUM_APPS);
+    size_t count          = 0;
+    for (size_t i = 0; i < number_of_apps; i++) {
+        if (apps[i] != NULL && apps[i]->favorite && apps[i]->name != NULL && count < list_size) {
+            out_list[count++] = apps[i];
+        } else if (apps[i] != NULL) {
+            free_app(apps[i]);
+        }
+    }
+    free(apps);
+    qsort(out_list, count, sizeof(app_t*), compare_apps_by_name);
+    return count;
+}
+
+void menu_apps_start(app_t* app) {
+    apps_screen_t state = {.position = menu_calc_position(display_get_buffer(), get_theme())};
+    start_app(&state, app);
+}
