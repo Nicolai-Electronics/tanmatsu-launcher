@@ -1,0 +1,21 @@
+# Update apps in the settings, with the fixture repository (host/repository): no WiFi, no updates, an update that
+# fails (keyboard)
+devices tanmatsu hackaday2025
+key right
+key right
+key return
+key left
+key left
+shot settings
+key return
+shot no_wifi
+key esc
+network on
+key return
+shot up_to_date
+key esc
+apps on
+key return
+shot update_failed
+key esc
+shot settings_again

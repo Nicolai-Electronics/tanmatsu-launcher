@@ -4,6 +4,7 @@ key menu
 key left
 key left
 key left
+key left
 key gamepad_a
 key down
 key down

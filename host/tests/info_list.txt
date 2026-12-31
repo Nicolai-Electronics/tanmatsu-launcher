@@ -3,6 +3,7 @@ devices kami
 key menu
 key up
 key up
+key up
 key gamepad_a
 shot information
 key gamepad_a

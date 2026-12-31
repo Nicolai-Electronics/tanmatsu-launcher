@@ -3,6 +3,7 @@ devices mch2022
 key menu
 key left
 key left
+key left
 key gamepad_a
 shot information
 key gamepad_a

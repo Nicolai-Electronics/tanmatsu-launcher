@@ -422,20 +422,12 @@ static void load_all_icons(cJSON* json_projects) {
     }
 }
 
-static pgui_elem_t* create_project_list(cJSON* json_projects) {
-#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
-    bool want_plugins = (current_view_mode == VIEW_MODE_PLUGINS);
-#else
-    // When plugin support is disabled, never list plugins.
-    bool want_plugins = false;
-#endif
+// Fill project_statuses, project_locations and project_indices with the apps or the plugins of the project list, sorted
+// by name. Returns the sorted entries (the caller frees them), or NULL when there are none.
+static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_plugins) {
+    free_project_info();
 
-    pgui_elem_t* list = gui_list_new();
-    if (list == NULL) {
-        return NULL;
-    }
-
-    // Count valid entries matching the current view mode
+    // Count valid entries matching the view
     int    total = 0;
     cJSON* entry_obj;
     cJSON_ArrayForEach(entry_obj, json_projects) {
@@ -448,15 +440,13 @@ static pgui_elem_t* create_project_list(cJSON* json_projects) {
     }
 
     if (total == 0) {
-        free_project_info();
-        return list;
+        return NULL;
     }
 
     // Collect entries for sorting
     project_sort_entry_t* sorted = malloc(sizeof(project_sort_entry_t) * total);
     if (sorted == NULL) {
-        free_project_info();
-        return list;
+        return NULL;
     }
 
     int i   = 0;
@@ -514,24 +504,51 @@ static pgui_elem_t* create_project_list(cJSON* json_projects) {
     qsort(sorted, i, sizeof(project_sort_entry_t), compare_projects_by_name);
 
     // Save status info in parallel arrays (indexed by list position after sort)
-    free_project_info();
     project_statuses  = malloc(sizeof(install_status_t) * i);
     project_locations = malloc(sizeof(app_mgmt_location_t) * i);
     project_indices   = malloc(sizeof(int) * i);
     if (project_statuses == NULL || project_locations == NULL || project_indices == NULL) {
         free_project_info();
         free(sorted);
-        return list;
+        return NULL;
     }
     project_count = i;
     has_updates   = false;
 
     for (int j = 0; j < i; j++) {
+        project_statuses[j]  = sorted[j].status;
+        project_locations[j] = sorted[j].install_location;
+        project_indices[j]   = sorted[j].index;
+        if (sorted[j].status == INSTALL_STATUS_UPDATE_AVAILABLE) {
+            has_updates = true;
+        }
+    }
+    return sorted;
+}
+
+static pgui_elem_t* create_project_list(cJSON* json_projects) {
+#ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
+    bool want_plugins = (current_view_mode == VIEW_MODE_PLUGINS);
+#else
+    // When plugin support is disabled, never list plugins.
+    bool want_plugins = false;
+#endif
+
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return NULL;
+    }
+
+    project_sort_entry_t* sorted = collect_projects(json_projects, want_plugins);
+    if (sorted == NULL) {
+        return list;
+    }
+
+    for (int j = 0; j < project_count; j++) {
         const char* prefix;
         switch (sorted[j].status) {
             case INSTALL_STATUS_UPDATE_AVAILABLE:
-                prefix      = "[U]";
-                has_updates = true;
+                prefix = "[U]";
                 break;
             case INSTALL_STATUS_INSTALLED:
                 prefix = "[I]";
@@ -543,10 +560,6 @@ static pgui_elem_t* create_project_list(cJSON* json_projects) {
         char label[128];
         snprintf(label, sizeof(label), "%s %s", prefix, sorted[j].name);
         pgui_child_append(list, gui_list_item_new(label, sorted[j].icon));
-
-        project_statuses[j]  = sorted[j].status;
-        project_locations[j] = sorted[j].install_location;
-        project_indices[j]   = sorted[j].index;
     }
 
     free(sorted);
@@ -781,20 +794,18 @@ static void delete_project(size_t pos) {
     app_mgmt_uninstall(slug, APP_MGMT_LOCATION_SD);
 }
 
-static void update_all(const char* server) {
-    message_dialog_return_type_t msg_ret =
-        adv_dialog_yes_no(get_icon(ICON_HELP), "Update all", "Update all apps with available updates?");
-    if (msg_ret != MSG_DIALOG_RETURN_OK) {
-        return;
-    }
+static int count_updates(void) {
     int total = 0;
     for (int j = 0; j < project_count; j++) {
         if (project_statuses[j] == INSTALL_STATUS_UPDATE_AVAILABLE) total++;
     }
+    return total;
+}
 
-    int updated = 0;
-    int failed  = 0;
-    int index   = 0;
+// Install every update of the collected projects; returns how many of the total failed
+static int install_updates(const char* server, int total) {
+    int failed = 0;
+    int index  = 0;
     for (int j = 0; j < project_count; j++) {
         if (project_statuses[j] != INSTALL_STATUS_UPDATE_AVAILABLE) continue;
         index++;
@@ -806,31 +817,37 @@ static void update_all(const char* server) {
         char msg[64];
         snprintf(msg, sizeof(msg), "Updating %s (%d/%d)...", slug, index, total);
         busy_dialog(get_icon(ICON_STOREFRONT), "Updating", msg, true);
-        esp_err_t res = app_mgmt_install(server, slug, project_locations[j], download_callback);
-        if (res == ESP_OK) {
-            updated++;
-        } else {
+        if (app_mgmt_install(server, slug, project_locations[j], download_callback) != ESP_OK) {
             failed++;
         }
     }
+    return failed;
+}
+
+static void update_all(const char* server) {
+    message_dialog_return_type_t msg_ret =
+        adv_dialog_yes_no(get_icon(ICON_HELP), "Update all", "Update all apps with available updates?");
+    if (msg_ret != MSG_DIALOG_RETURN_OK) {
+        return;
+    }
+    int total  = count_updates();
+    int failed = install_updates(server, total);
     if (failed > 0) {
         char summary[64];
-        snprintf(summary, sizeof(summary), "Updated %d/%d apps. %d failed.", updated, total, failed);
+        snprintf(summary, sizeof(summary), "Updated %d/%d apps. %d failed.", total - failed, total, failed);
         message_dialog(get_icon(ICON_ERROR), "Update all", summary, "OK");
     }
 }
 
-void menu_repository_client(char* category) {
-    // Guard against any state left behind by a previous (early-returning) entry.
-    free_repository_menu_state();
-
-    busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Connecting to WiFi...", true);
+// Connect to WiFi and download the projects of a category (NULL: all) into projects; tells the user what went wrong
+static bool load_project_list(const char* server, char* category, const char* title, const char* loading_text) {
+    busy_dialog(get_icon(ICON_STOREFRONT), title, "Connecting to WiFi...", true);
 
     if (!wifi_stack_get_initialized()) {
         ESP_LOGE(TAG, "WiFi stack not initialized");
         message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
                        "WiFi stack not initialized", "Quit");
-        return;
+        return false;
     }
 
     if (!wifi_connection_is_connected()) {
@@ -838,14 +855,12 @@ void menu_repository_client(char* category) {
             ESP_LOGE(TAG, "Not connected to WiFi");
             message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"),
                            "Failed to connect to WiFi network", "Quit");
-            return;
+            return false;
         }
     }
 
-    busy_dialog(get_icon(ICON_STOREFRONT), "Repository", "Downloading list of projects...", true);
+    busy_dialog(get_icon(ICON_STOREFRONT), title, loading_text, true);
 
-    char server[128] = {0};
-    nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
     http_result_t result  = HTTP_RESULT_OTHER;
     bool          success = load_projects(server, &projects, category, &result);
     if (!success) {
@@ -853,6 +868,48 @@ void menu_repository_client(char* category) {
         char msg[192];
         repository_describe_load_failure(msg, sizeof(msg), "projects", result);
         message_dialog(get_icon(ICON_STOREFRONT), HEADER_TITLE("Something went wrong", "Error"), msg, "Quit");
+        return false;
+    }
+    return true;
+}
+
+void menu_repository_update_apps(void) {
+    free_repository_menu_state();
+
+    char server[128] = {0};
+    nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
+    if (!load_project_list(server, NULL, "Update apps", "Checking for updates...")) {
+        free_repository_menu_state();
+        return;
+    }
+
+    free(collect_projects(projects.json, false));
+    int total = count_updates();
+    if (total == 0) {
+        message_dialog(get_icon(ICON_STOREFRONT), "Update apps", "All apps are up to date.", "OK");
+        free_repository_menu_state();
+        return;
+    }
+
+    int  failed = install_updates(server, total);
+    char summary[64];
+    if (failed > 0) {
+        snprintf(summary, sizeof(summary), "Updated %d/%d apps. %d failed.", total - failed, total, failed);
+        message_dialog(get_icon(ICON_ERROR), "Update apps", summary, "OK");
+    } else {
+        snprintf(summary, sizeof(summary), "Updated %d %s.", total, total == 1 ? "app" : "apps");
+        message_dialog(get_icon(ICON_STOREFRONT), "Update apps", summary, "OK");
+    }
+    free_repository_menu_state();
+}
+
+void menu_repository_client(char* category) {
+    // Guard against any state left behind by a previous (early-returning) entry.
+    free_repository_menu_state();
+
+    char server[128] = {0};
+    nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
+    if (!load_project_list(server, category, "Repository", "Downloading list of projects...")) {
         return;
     }
 
