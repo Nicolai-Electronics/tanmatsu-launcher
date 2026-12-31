@@ -26,8 +26,8 @@ void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent) {
     *out_base   = THEME_COLOR_BLUE;
     *out_accent = THEME_COLOR_ORANGE;
 #elif defined(CONFIG_BSP_TARGET_MCH2022)
-    *out_base   = THEME_COLOR_PURPLE;
-    *out_accent = THEME_COLOR_GOLD;
+    *out_base   = THEME_COLOR_BLACK;
+    *out_accent = THEME_COLOR_PURPLE;
 #endif
 }
 
@@ -270,7 +270,7 @@ static uint8_t theme_get_automatic_background(void) {
         return theme_default_background_from_identity(identity.color);
     }
     return GUI_BACKGROUND_PLAIN;
-#elif defined(CONFIG_BSP_TARGET_HACKADAY2025)
+#elif defined(CONFIG_BSP_TARGET_HACKADAY2025) || defined(CONFIG_BSP_TARGET_MCH2022)
     return GUI_BACKGROUND_HEXAGONS;
 #else
     return GUI_BACKGROUND_PLAIN;
