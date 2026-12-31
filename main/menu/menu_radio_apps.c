@@ -18,7 +18,6 @@
 #include "menu/menu_filebrowser.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
-#include "menu/textedit.h"
 #include "pax_gfx.h"
 #include "pax_types.h"
 #include "radio_badgelink_protocol_client.h"
@@ -94,7 +93,97 @@ static bool choose_filebrowser_root(const char** out_root) {
     }
 }
 
-static bool install_app_flow(pax_buf_t* buffer, gui_theme_t* theme) {
+#define GUI_SCREEN_RESULT_INSTALL 1
+
+typedef struct {
+    pgui_elem_t* slug;
+    pgui_elem_t* title;
+    pgui_elem_t* version;
+} install_form_t;
+
+static gui_element_icontext_t install_footer_inline[] = {{NULL, "Type to edit | ⏎ Save | Esc Undo"}};
+static gui_element_icontext_t install_footer_edit[]   = {{NULL, "↑ / ↓ | ⏎ Edit"}};
+
+static bool is_digit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+static pgui_elem_t* add_install_field(pgui_elem_t* list, char const* label, char const* text, size_t size) {
+    pgui_elem_t* field = gui_text_field_new(label, label, text, size - 1, NULL);
+    if (field != NULL) {
+        pgui_child_append(list, field);
+    }
+    return field;
+}
+
+// F4: install, committing the field being edited first
+static gui_screen_input_t install_form_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state ||
+        event->args_navigation.key != BSP_INPUT_NAVIGATION_KEY_F4) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    install_form_t* form = screen->user_ctx;
+    gui_screen_commit_text(screen);
+    if (gui_text_field_get_text(form->slug)[0] == '\0') {
+        message_dialog(get_icon(ICON_ERROR), "Error", "Please enter a name for the app", "Go back");
+        return GUI_SCREEN_INPUT_REDRAW;
+    }
+    gui_screen_exit(screen, GUI_SCREEN_RESULT_INSTALL);
+    return GUI_SCREEN_INPUT_HANDLED;
+}
+
+static void install_form_footer(gui_screen_t* screen, bool full) {
+    (void)full;
+    screen->footer_right = gui_text_field_get_inline() ? install_footer_inline : install_footer_edit;
+}
+
+// The name, title and version of the app to install: edited in place with a keyboard, otherwise with the on-screen
+// keyboard. Returns false if the user cancelled.
+static bool edit_metadata(badgelink_AppfsMetadata* metadata) {
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return false;
+    }
+    install_form_t form = {
+        .slug    = add_install_field(list, "App name", metadata->slug, sizeof(metadata->slug)),
+        .title   = add_install_field(list, "App title", metadata->title, sizeof(metadata->title)),
+        .version = add_install_field(list, "App version", "1", 6),
+    };
+    if (form.slug == NULL || form.title == NULL || form.version == NULL) {
+        pgui_delete_recursive(list);
+        return false;
+    }
+    gui_text_field_set_filter(form.version, is_digit);
+    gui_container_select(list, 0);
+
+    gui_element_icontext_t footer_left[] = {
+        {get_icon(ICON_ESC), "/"}, {get_icon(ICON_F1), "Cancel"}, {get_icon(ICON_F4), "Install"}};
+    gui_screen_t screen = {
+        .root                 = list,
+        .header               = ((gui_element_icontext_t[]){{get_icon(ICON_USB), "Install app"}}),
+        .header_count         = 1,
+        .footer_left          = footer_left,
+        .footer_left_count    = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right         = install_footer_edit,
+        .footer_right_count   = 1,
+        .home_is_back         = true,
+        .discard_text_on_exit = true,
+        .on_input             = install_form_input,
+        .on_before_draw       = install_form_footer,
+        .user_ctx             = &form,
+    };
+    bool install = gui_screen_run(&screen) == GUI_SCREEN_RESULT_INSTALL;
+    if (install) {
+        strlcpy(metadata->slug, gui_text_field_get_text(form.slug), sizeof(metadata->slug));
+        strlcpy(metadata->title, gui_text_field_get_text(form.title), sizeof(metadata->title));
+        unsigned long version = strtoul(gui_text_field_get_text(form.version), NULL, 10);
+        metadata->version     = (uint32_t)(version > 0xFFFF ? 0xFFFF : version);
+    }
+    pgui_delete_recursive(list);
+    return install;
+}
+
+static bool install_app_flow(void) {
     const char* browse_root = NULL;
     if (!choose_filebrowser_root(&browse_root)) {
         return false;
@@ -128,30 +217,10 @@ static bool install_app_flow(pax_buf_t* buffer, gui_theme_t* theme) {
     }
     strlcpy(metadata.title, metadata.slug, sizeof(metadata.title));
 
-    bool accepted = false;
-    menu_textedit(buffer, theme, "App name", metadata.slug, sizeof(metadata.slug), &accepted);
-    if (!accepted || metadata.slug[0] == '\0') {
+    if (!edit_metadata(&metadata)) {
         fastclose(file);
         return false;
     }
-
-    menu_textedit(buffer, theme, "App title", metadata.title, sizeof(metadata.title), &accepted);
-    if (!accepted) {
-        fastclose(file);
-        return false;
-    }
-
-    char version_str[16] = "1";
-    menu_textedit(buffer, theme, "App version", version_str, sizeof(version_str), &accepted);
-    if (!accepted) {
-        fastclose(file);
-        return false;
-    }
-    unsigned long version = strtoul(version_str, NULL, 10);
-    if (version > 0xFFFF) {
-        version = 0xFFFF;
-    }
-    metadata.version = (uint32_t)version;
 
     char summary[256];
     snprintf(summary, sizeof(summary), "Install '%s' (%s) version %" PRIu32 ",\n%u bytes, to the radio?",
@@ -266,7 +335,7 @@ static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const
             start_selected_app(selected_app(screen));
             break;
         case BSP_INPUT_NAVIGATION_KEY_F2:
-            if (install_app_flow(display_get_buffer(), get_theme())) {
+            if (install_app_flow()) {
                 message_dialog(get_icon(ICON_USB), "Success", "App installed on radio", "OK");
             }
             break;

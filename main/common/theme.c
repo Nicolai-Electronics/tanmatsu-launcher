@@ -235,26 +235,26 @@ void theme_initialize(void) {
     theme.footer.height             = 32;
     theme.footer.vertical_margin    = 0;
     theme.footer.horizontal_margin  = 0;
-    theme.footer.text_height        = 18;
+    theme.footer.text_height        = 16;
     theme.footer.vertical_padding   = 0;
     theme.footer.horizontal_padding = 0;
-    theme.footer.text_font          = pax_font_saira_regular;
+    theme.footer.text_font          = &chakrapetchmedium;
 
     theme.header.height             = 32;
     theme.header.vertical_margin    = 0;
     theme.header.horizontal_margin  = 0;
-    theme.header.text_height        = 18;
+    theme.header.text_height        = 16;
     theme.header.vertical_padding   = 0;
     theme.header.horizontal_padding = 0;
-    theme.header.text_font          = pax_font_saira_regular;
+    theme.header.text_font          = &chakrapetchmedium;
 
     theme.menu.height                = 240 - 32 - 16;
     theme.menu.vertical_margin       = 0;
     theme.menu.horizontal_margin     = 0;
-    theme.menu.text_height           = 18;  // Saira Regular's own size
+    theme.menu.text_height           = 16;  // Chakra Petch Medium's own size
     theme.menu.vertical_padding      = 3;
     theme.menu.horizontal_padding    = 3;
-    theme.menu.text_font             = pax_font_saira_regular;
+    theme.menu.text_font             = &chakrapetchmedium;
     theme.menu.list_entry_height     = 32;
     theme.menu.grid_horizontal_count = 3;
     theme.menu.grid_vertical_count   = 1;

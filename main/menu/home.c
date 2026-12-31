@@ -414,6 +414,13 @@ void menu_home(void) {
                                              {get_icon(ICON_F3), "Info"},
                                              {get_icon(ICON_F5), "Settings"}};
     gui_element_icontext_t footer_right[] = {{NULL, "2/8 Move  YES Select"}};
+#elif defined(CONFIG_BSP_TARGET_HACKADAY2025)
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_F2), "Tools"},
+                                             {get_icon(ICON_F3), "Info"},
+                                             {get_icon(ICON_F5), "Settings"},
+                                             {NULL, " Ctrl+"},
+                                             {get_icon(ICON_F1), "USB"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "⏎ Select"}};
 #else
     gui_element_icontext_t footer_left[]  = {{get_icon(ICON_F2), "Tools"},
                                              {get_icon(ICON_F3), FOOTER_TEXT("Information", "Info")},

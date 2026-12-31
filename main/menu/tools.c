@@ -15,6 +15,7 @@
 #include "menu_radio_apps.h"
 #include "pax_types.h"
 #include "radio_ota.h"
+#include "sdkconfig.h"
 
 static const char* TAG = "tools";
 
@@ -110,7 +111,9 @@ void menu_tools(void) {
                           (void*)ACTION_FIRMWARE_UPDATE_EXPERIMENTAL, -1, get_icon(ICON_SYSTEM_UPDATE));
     menu_insert_item_icon(&menu, "Hardware tests", NULL, (void*)ACTION_HARDWARE_TEST, -1, get_icon(ICON_BUG_REPORT));
     menu_insert_item_icon(&menu, "Format SD card", NULL, (void*)ACTION_FORMAT_SD_CARD, -1, get_icon(ICON_SD_CARD));
+#if defined(CONFIG_BSP_TARGET_TANMATSU)
     menu_insert_item_icon(&menu, "Radio apps", NULL, (void*)ACTION_RADIO_APPS, -1, get_icon(ICON_USB));
+#endif
     /*
     menu_insert_item_icon(&menu, "Force icon update (only needed when icons are missing)", NULL,
                           (void*)ACTION_DOWNLOAD_ICONS, -1, get_icon(ICON_COLORS));
