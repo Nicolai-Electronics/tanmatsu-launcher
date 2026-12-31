@@ -121,6 +121,7 @@ idf_component_register(
 		"bootloader_update.c"
 		"synthwave.c"
 		"mch2022_logo.c"
+		"hackaday2025_logo.c"
 
 		${extra_sources}
 
