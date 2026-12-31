@@ -148,6 +148,7 @@ set(LAUNCHER_SRCS
     ${REPO}/main/chakrapetchmedium.c
     ${REPO}/main/rajdhani.c
     ${REPO}/main/synthwave.c
+    ${REPO}/main/mch2022_logo.c
     ${REPO}/main/app_metadata_parser.c
     # Launcher logic without hardware dependencies
     ${REPO}/main/app_favorite.c

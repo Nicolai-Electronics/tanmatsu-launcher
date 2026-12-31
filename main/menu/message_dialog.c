@@ -1,4 +1,5 @@
 #include "message_dialog.h"
+#include <math.h>
 #include <stdbool.h>
 #include <time.h>
 #include "bsp/input.h"
@@ -31,6 +32,8 @@
 #include "bsp/tanmatsu.h"
 #include "synthwave.h"
 #include "tanmatsu_coprocessor.h"
+#elif defined(CONFIG_BSP_TARGET_MCH2022)
+#include "mch2022_logo.h"
 #endif
 
 static bool startup_dialog_initialized = false;
@@ -413,6 +416,23 @@ void startup_dialog(const char* message) {
     synthwave_step(buffer);
     pax_draw_text(buffer, 0xFFFFFFFF, theme->menu.text_font, theme->menu.text_height, theme->menu.horizontal_margin,
                   (pax_buf_get_height(buffer) - theme->menu.text_height - theme->menu.vertical_margin), message);
+#elif defined(CONFIG_BSP_TARGET_MCH2022)
+    float width       = pax_buf_get_width(buffer);
+    float height      = pax_buf_get_height(buffer);
+    float text_y      = height - theme->menu.text_height - theme->menu.vertical_margin;
+    float logo_margin = 8;
+    if (!startup_dialog_initialized) {
+        pax_background(buffer, theme->palette.color_background);
+        float reserved = height - text_y + logo_margin;
+        float scale =
+            fminf((height - 2 * reserved) / MCH2022_LOGO_HEIGHT, (width - 2 * logo_margin) / MCH2022_LOGO_WIDTH);
+        mch2022_logo_draw(buffer, (width - MCH2022_LOGO_WIDTH * scale) / 2, (height - MCH2022_LOGO_HEIGHT * scale) / 2,
+                          scale);
+        startup_dialog_initialized = true;
+    }
+    pax_simple_rect(buffer, theme->palette.color_background, 0, text_y, width, height - text_y);
+    pax_draw_text(buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font, theme->menu.text_height,
+                  theme->menu.horizontal_margin, text_y, message);
 #else
     pax_background(buffer, theme->palette.color_background);
     pax_draw_text(buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font, theme->menu.text_height,
