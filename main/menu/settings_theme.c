@@ -34,7 +34,6 @@ typedef enum {
 typedef struct {
     char const* name;
     pax_col_t   color;
-    pax_col_t   accent;  // Combinations (Commodore) also set the accent; THEME_COLOR_NONE: only the color
     bool        custom;  // Opens the custom color editor
 } choice_t;
 
@@ -135,9 +134,9 @@ static void apply_theme(void) {
 
 // ---- Color list ----------------------------------------------------------------------------------------------------
 
-static void add_choice(char const* name, pax_col_t color, pax_col_t accent) {
+static void add_choice(char const* name, pax_col_t color) {
     if (choice_count < MAX_CHOICES) {
-        choices[choice_count++] = (choice_t){name, color, accent, false};
+        choices[choice_count++] = (choice_t){name, color, false};
     }
 }
 
@@ -166,9 +165,6 @@ static void on_choice(pgui_elem_t* list) {
     }
     if (picking == PICK_BASE) {
         nvs_settings_set_theme_base(choice->color);
-        if (choice->accent != THEME_COLOR_NONE) {
-            nvs_settings_set_theme_accent(choice->accent);
-        }
     } else {
         nvs_settings_set_theme_accent(choice->color);
     }
@@ -216,23 +212,20 @@ static void pick_color(pick_t pick) {
         color_name(auto_color, name, sizeof(name));
         snprintf(automatic, sizeof(automatic), "Automatic (%s)", name);
     }
-    add_choice(automatic, THEME_COLOR_NONE, THEME_COLOR_NONE);
+    add_choice(automatic, THEME_COLOR_NONE);
 
     theme_preset_t const* presets = pick == PICK_BASE ? theme_base_presets : theme_accent_presets;
     size_t preset_count           = pick == PICK_BASE ? theme_base_preset_count : theme_accent_preset_count;
     for (size_t i = 0; i < preset_count; i++) {
-        add_choice(presets[i].name, presets[i].color, THEME_COLOR_NONE);
+        add_choice(presets[i].name, presets[i].color);
     }
 
 #if defined(CONFIG_BSP_TARGET_TANMATSU)
-    // The Commodore combination only on Commodore devices
+    // The Commodore colors only on Commodore devices
     device_identity_t identity = {0};
     if (read_device_identity(&identity) == ESP_OK && identity.color == DEVICE_VARIANT_COLOR_COMMODORE) {
-        if (pick == PICK_BASE) {
-            add_choice("Commodore", THEME_COLOR_COMMODORE_BLUE, THEME_COLOR_COMMODORE_RED);
-        } else {
-            add_choice("Commodore red", THEME_COLOR_COMMODORE_RED, THEME_COLOR_NONE);
-        }
+        add_choice("Commodore blue", THEME_COLOR_COMMODORE_BLUE);
+        add_choice("Commodore red", THEME_COLOR_COMMODORE_RED);
     }
 #endif
 
@@ -255,7 +248,7 @@ static void pick_color(pick_t pick) {
         custom_start = get_theme()->palette.color_highlight_primary;
     }
     if (choice_count < MAX_CHOICES) {
-        choices[choice_count++] = (choice_t){custom_name, custom_start, THEME_COLOR_NONE, true};
+        choices[choice_count++] = (choice_t){custom_name, custom_start, true};
     }
 
     pgui_elem_t* list = gui_list_new();

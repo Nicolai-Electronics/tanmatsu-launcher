@@ -45,7 +45,7 @@ void theme_default_from_identity(uint8_t identity_color, pax_col_t* out_base, pa
         case DEVICE_VARIANT_COLOR_RED_BLACK:
         case DEVICE_VARIANT_COLOR_RED_BLUE:
         case DEVICE_VARIANT_COLOR_RED_WHITE:
-            base = THEME_COLOR_RED;
+            accent = THEME_COLOR_RED;
             break;
         case DEVICE_VARIANT_COLOR_RED_CYBERDECK:
             base   = THEME_COLOR_RED;
@@ -53,20 +53,15 @@ void theme_default_from_identity(uint8_t identity_color, pax_col_t* out_base, pa
             break;
         case DEVICE_VARIANT_COLOR_GREEN:
         case DEVICE_VARIANT_COLOR_GREEN_BLUE:
-            base = THEME_COLOR_GREEN;
-            break;
         case DEVICE_VARIANT_COLOR_BLACK_GREEN:
             accent = THEME_COLOR_GREEN;
             break;
         case DEVICE_VARIANT_COLOR_BLUE:
-            base = THEME_COLOR_BLUE;
-            break;
         case DEVICE_VARIANT_COLOR_BLACK_BLUE:
             accent = THEME_COLOR_BLUE;
             break;
         case DEVICE_VARIANT_COLOR_COMMODORE:
-            base   = THEME_COLOR_COMMODORE_BLUE;
-            accent = THEME_COLOR_COMMODORE_RED;
+            accent = THEME_COLOR_COMMODORE_BLUE;
             break;
         case DEVICE_VARIANT_COLOR_DEFEEST:
             base   = THEME_COLOR_BLUE;
@@ -74,13 +69,11 @@ void theme_default_from_identity(uint8_t identity_color, pax_col_t* out_base, pa
             break;
         case DEVICE_VARIANT_COLOR_PURPLE:
         case DEVICE_VARIANT_COLOR_WHITE_PURPLE:
-            base = THEME_COLOR_PURPLE;
-            break;
         case DEVICE_VARIANT_COLOR_BLACK_PURPLE:
             accent = THEME_COLOR_PURPLE;
             break;
         case DEVICE_VARIANT_COLOR_YELLOW:
-            base = THEME_COLOR_YELLOW;
+            accent = THEME_COLOR_YELLOW;
             break;
         case DEVICE_VARIANT_COLOR_YELLOW_RED:
             base   = THEME_COLOR_YELLOW;
