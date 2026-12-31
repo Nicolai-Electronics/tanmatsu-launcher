@@ -81,7 +81,7 @@ static void init_elem(pgui_elem_t* elem) {
 
 // ---- Drawing one row / one grid cell
 // --------------------------------------------------------------------------------- The launcher's menu look (from the
-// old menu renderer). A selected row's outline reaches 1 px into the next row.
+// old menu renderer).
 
 static void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme_t* theme, pax_vec2_t position,
                              float current_position_y, bool selected) {
@@ -122,8 +122,8 @@ static void menu_render_item(pax_buf_t* pax_buffer, menu_item_t* item, gui_theme
         if (selected) {
             pax_simple_rect(pax_buffer, theme->menu.palette.color_active_background, position.x0 + 1,
                             current_position_y, (width)-2, theme->menu.list_entry_height);
-            pax_outline_rect(pax_buffer, theme->menu.palette.color_highlight_primary, position.x0 + 1,
-                             current_position_y + 1, (width)-3, theme->menu.list_entry_height - 1);
+            pax_outline_rect(pax_buffer, theme->menu.palette.color_highlight_primary, position.x0 + 2,
+                             current_position_y + 1, (width)-4, theme->menu.list_entry_height - 2);
             pax_draw_text(pax_buffer, theme->menu.palette.color_active_foreground, theme->menu.text_font,
                           theme->menu.text_height, position.x0 + horizontal_padding + icon_width,
                           current_position_y + text_offset, item->label);
