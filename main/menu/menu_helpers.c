@@ -97,8 +97,13 @@ void menu_run_list(menu_t* menu, gui_element_icontext_t* header, size_t header_c
 void menu_run_grid(menu_t* menu, gui_element_icontext_t* header, size_t header_count,
                    gui_element_icontext_t* footer_left, size_t footer_left_count, gui_element_icontext_t* footer_right,
                    size_t footer_right_count, menu_action_cb_t action_cb, void* user_ctx, bool home_is_back) {
+#ifdef CONFIG_LAUNCHER_MENU_AS_LIST
+    menu_run_mode_t mode = MENU_RUN_MODE_LIST;
+#else
+    menu_run_mode_t mode = MENU_RUN_MODE_GRID;
+#endif
     menu_run_internal(menu, header, header_count, footer_left, footer_left_count, footer_right, footer_right_count,
-                      action_cb, user_ctx, home_is_back, MENU_RUN_MODE_GRID);
+                      action_cb, user_ctx, home_is_back, mode);
 }
 
 void menu_run_text(pgui_elem_t* text, gui_element_icontext_t* header, size_t header_count,

@@ -454,7 +454,7 @@ void menu_home(void) {
                 menu_set_position(&menu, i);  // Keep the selection on the same item
             }
         }
-#if defined(CONFIG_BSP_TARGET_KAMI) || defined(CONFIG_BSP_TARGET_CDC_BADGE)
+#ifdef CONFIG_LAUNCHER_HOME_AS_LIST
         pgui_elem_t* items = gui_menu_build(&menu, false);
         gui_list_set_horizontal_keys(items, true);  // Left/Right step through the list too, as before
 #else

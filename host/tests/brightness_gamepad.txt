@@ -3,7 +3,7 @@ devices mch2022
 key right
 key right
 key gamepad_a
-key right
+key down
 key gamepad_a
 shot brightness
 key right

@@ -3,10 +3,10 @@ devices mch2022
 key right
 key right
 key gamepad_a
-key right
-key right
-key right
-key right
+key down
+key down
+key down
+key down
 key gamepad_a
 shot repository
 key gamepad_a

@@ -1,10 +1,10 @@
 # Hardware test list, reached through Settings and Tools
 devices mch2022
 key menu
-key left
-key left
-key left
-key left
+key up
+key up
+key up
+key up
 key gamepad_a
 key down
 key down

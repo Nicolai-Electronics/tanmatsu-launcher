@@ -12,6 +12,24 @@ menu "Launcher plugins"
 
 endmenu
 
+menu "User interface"
+
+    config LAUNCHER_MENU_AS_LIST
+        bool "Show grid menus as a list"
+        default n
+        help
+            Show the menus that are a grid of tiles (such as Settings) as a list
+            instead. For displays where the tiles and their labels don't fit.
+            The home screen has its own option, LAUNCHER_HOME_AS_LIST.
+
+    config LAUNCHER_HOME_AS_LIST
+        bool "Show the home screen as a list"
+        default n
+        help
+            Show the home screen as a list instead of a grid of tiles.
+
+endmenu
+
 menu "Audio"
 
     config ENABLE_AUDIOMIXER

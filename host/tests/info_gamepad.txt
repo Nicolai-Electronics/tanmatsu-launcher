@@ -1,9 +1,9 @@
 # Information list and its text screens, reached through Settings
-devices mch2022
+devices mch2022 kami
 key menu
-key left
-key left
-key left
+key up
+key up
+key up
 key gamepad_a
 shot information
 key gamepad_a

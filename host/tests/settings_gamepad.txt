@@ -1,4 +1,4 @@
-# Settings grid and a list menu, navigated with joystick and buttons
+# Settings (a list on these devices), navigated with joystick and buttons
 devices mch2022 kami
 key right
 key right
