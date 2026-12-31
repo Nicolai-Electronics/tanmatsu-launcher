@@ -187,6 +187,11 @@ static uint64_t run_script(void) {
             if (strcmp(command, "release") != 0) host_input_key(key, true, modifiers);
             if (strcmp(command, "press") != 0) host_input_key(key, false, modifiers);
             return 0;
+        } else if (strcmp(command, "power") == 0) {
+            if (*arguments != '\0') fail("power: unexpected '%s'", arguments);
+            host_input_power_button(true);
+            host_input_power_button(false);
+            return 0;
         } else if (strcmp(command, "type") == 0) {
             for (char* c = arguments; *c; c++) {
                 host_input_char(*c, 0);
@@ -203,6 +208,19 @@ static uint64_t run_script(void) {
         } else if (strcmp(command, "sdcard") == 0) {
             if (strcmp(arguments, "on") != 0 && strcmp(arguments, "off") != 0) fail("sdcard: '%s'", arguments);
             host_bsp_set_sd_card_present(strcmp(arguments, "on") == 0);
+        } else if (strcmp(command, "charger") == 0) {
+            if (strcmp(arguments, "on") != 0 && strcmp(arguments, "off") != 0) fail("charger: '%s'", arguments);
+            host_bsp_set_power_supply_present(strcmp(arguments, "on") == 0);
+        } else if (strcmp(command, "charging") == 0) {
+            if (strcmp(arguments, "on") != 0 && strcmp(arguments, "off") != 0) fail("charging: '%s'", arguments);
+            host_bsp_set_charging(strcmp(arguments, "on") == 0);
+        } else if (strcmp(command, "battery") == 0) {
+            char* end        = NULL;
+            long  percentage = strtol(arguments, &end, 10);
+            if (end == arguments || *end != '\0' || percentage < 0 || percentage > 100) {
+                fail("battery: invalid percentage '%s'", arguments);
+            }
+            host_bsp_set_battery_percentage(percentage);
         } else if (strcmp(command, "usbkeyboard") == 0) {
             if (strcmp(arguments, "on") != 0 && strcmp(arguments, "off") != 0) fail("usbkeyboard: '%s'", arguments);
             if (!host_usb_keyboard_supported()) fail("usbkeyboard: %s has no USB host (use a devices line)", HOST_DEVICE);

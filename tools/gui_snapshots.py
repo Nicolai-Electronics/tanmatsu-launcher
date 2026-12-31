@@ -142,6 +142,10 @@ def script_skip_reason(commands, device):
             return "installs the PC build's test apps"
         if command == "network":
             return "uses the PC build's fixture repository as server"
+        if command == "power":
+            return "presses the power button, which can't be done remotely"
+        if command in ("charger", "charging", "battery"):
+            return "connects or disconnects the charger, which can't be done remotely"
     return None
 
 

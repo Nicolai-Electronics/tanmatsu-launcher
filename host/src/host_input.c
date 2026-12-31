@@ -113,3 +113,12 @@ void host_input_char(char ascii, uint32_t modifiers) {
     };
     host_input_push(&event);
 }
+
+void host_input_power_button(bool pressed) {
+    bsp_input_event_t event = {
+        .type              = INPUT_EVENT_TYPE_ACTION,
+        .args_action.type  = BSP_INPUT_ACTION_TYPE_POWER_BUTTON,
+        .args_action.state = pressed,
+    };
+    host_input_push(&event);
+}

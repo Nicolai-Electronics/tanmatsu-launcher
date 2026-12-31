@@ -29,7 +29,8 @@ device, **look at the changed images** in `host/golden/` (e.g. with `git diff`),
 
 Simulator keys on devices with a keyboard: arrows, Return, Esc, Backspace, Tab, Home, End, Page Up/Down,
 F1–F12, Super, and text. On devices with buttons (mch2022, kami): arrows (joystick), Return (A), Backspace (B),
-Space (joystick press), Esc (Home), M (Menu), S (Start), Tab (Select). Print Screen saves `sim-screenshot.png`. Insert connects or disconnects a USB keyboard (targets with USB host);
+Space (joystick press), Esc (Home), M (Menu), S (Start), Tab (Select). Pause is the power button, Scroll Lock
+connects or disconnects the charger. Print Screen saves `sim-screenshot.png`. Insert connects or disconnects a USB keyboard (targets with USB host);
 while one is connected, the PC keyboard types text.
 
 ## Tests
@@ -45,9 +46,13 @@ key right                       # press and release a key (BadgeLink names, see 
 key f5 fn                       # ... with modifiers
 press return / release return   # hold, release
 type Hello                      # type text (keyboard events)
+power                           # press and release the power button
 wait 1000                       # let 1000 ms pass
 shot settings                   # screenshot, compared with settings.png
 sdcard on                       # insert (or remove: off) the SD card
+charger off                     # disconnect (or connect: on) the charger
+charging on                     # the battery charges (or not: off) while the charger is connected
+battery 100                     # set the remaining battery charge in percent (default 80)
 usbkeyboard on                  # connect (or disconnect: off) a USB keyboard; targets with USB host only
 plugins on                      # install three fake plugins (or none: off); targets with launcher plugins only
 apps on                         # install the test apps of host/apps in /int/apps (or remove /int/apps: off)

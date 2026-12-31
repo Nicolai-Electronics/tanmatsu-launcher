@@ -49,6 +49,9 @@ void host_input_push(const bsp_input_event_t* event);
 
 // Simulated hardware state, for tests that need it.
 void host_bsp_set_sd_card_present(bool present);
+void host_bsp_set_power_supply_present(bool present);     // Charger connected (default: yes)
+void host_bsp_set_charging(bool enabled);                  // Charging while the charger is connected (default: no)
+void host_bsp_set_battery_percentage(double percentage);  // Remaining battery charge (default: 80%)
 
 // USB keyboard (fakes/fake_usb_keyboard.c): only on targets with USB host (ESP32-P4/S31)
 bool host_usb_keyboard_supported(void);

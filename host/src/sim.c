@@ -19,6 +19,7 @@
 #include <string.h>
 #include <time.h>
 #include "bsp/input.h"
+#include "bsp/power.h"
 #include "hid_keyboard.h"
 #include "host.h"
 #include "host_input.h"
@@ -132,6 +133,19 @@ static bool handle_event(const SDL_Event* event) {
         case SDL_KEYUP: {
             if (event->key.keysym.sym == SDLK_PRINTSCREEN) {
                 if (event->type == SDL_KEYDOWN) save_screenshot();
+                return false;
+            }
+            if (event->key.keysym.sym == SDLK_PAUSE) {
+                if (event->key.repeat) return false;
+                host_input_power_button(event->type == SDL_KEYDOWN);
+                return true;
+            }
+            if (event->key.keysym.sym == SDLK_SCROLLLOCK) {
+                if (event->type != SDL_KEYDOWN || event->key.repeat) return false;
+                bsp_power_battery_information_t information = {0};
+                bsp_power_get_battery_information(&information);
+                host_bsp_set_power_supply_present(!information.power_supply_available);
+                printf("Charger %s\n", information.power_supply_available ? "disconnected" : "connected");
                 return false;
             }
             if (event->key.keysym.sym == SDLK_INSERT && host_usb_keyboard_supported()) {

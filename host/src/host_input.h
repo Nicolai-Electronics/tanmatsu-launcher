@@ -23,3 +23,6 @@ void host_input_key(const host_key_t* key, bool pressed, uint32_t modifiers);
 
 // Type one character: a keyboard event, as the BSP sends when a text key is pressed.
 void host_input_char(char ascii, uint32_t modifiers);
+
+// Press or release the power button: an action event, as the BSP sends it.
+void host_input_power_button(bool pressed);

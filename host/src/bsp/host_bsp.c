@@ -360,20 +360,35 @@ esp_err_t bsp_input_get_touch_coordinates(uint16_t* out_x, uint16_t* out_y, uint
 
 static bsp_radio_state_t radio_state    = BSP_POWER_RADIO_STATE_APPLICATION;
 static bool              usb_host_boost = false;
+static bool              power_supply   = true;
+static bool              charging       = false;
+static double            battery_level  = 80.0;
+
+void host_bsp_set_power_supply_present(bool present) {
+    power_supply = present;
+}
+
+void host_bsp_set_charging(bool enabled) {
+    charging = enabled;
+}
+
+void host_bsp_set_battery_percentage(double percentage) {
+    battery_level = percentage;
+}
 
 esp_err_t bsp_power_get_battery_information(bsp_power_battery_information_t* out_information) {
     if (out_information == NULL) return ESP_ERR_INVALID_ARG;
     *out_information = (bsp_power_battery_information_t){
         .type                     = "Li-ion",
-        .power_supply_available   = true,
+        .power_supply_available   = power_supply,
         .battery_available        = true,
         .charging_disabled        = false,
-        .battery_charging         = false,
+        .battery_charging         = power_supply && charging,
         .maximum_charging_current = 500,
-        .current_charging_current = 0,
+        .current_charging_current = power_supply && charging ? 480 : 0,
         .voltage                  = 4000,
         .charging_target_voltage  = 4200,
-        .remaining_percentage     = 80.0,
+        .remaining_percentage     = battery_level,
     };
     return ESP_OK;
 }

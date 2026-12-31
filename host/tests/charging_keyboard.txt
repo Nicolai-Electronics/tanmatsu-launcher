@@ -1,0 +1,36 @@
+# Charging mode: the power button on the home screen shows the battery status, the screen blanks after 10 s and a key
+# shows the status again. Disconnecting the charger or completing the charge starts a power-off countdown, which
+# connecting the charger or charging again cancels. The power button returns to the home screen.
+devices tanmatsu
+power
+shot not_charging
+charging on
+wait 1000
+shot charging
+wait 10000
+shot blank
+key down
+shot woken
+wait 10000
+shot blank_after_timeout
+charger off
+wait 1000
+key down
+shot disconnected
+wait 5000
+shot disconnected_countdown
+charger on
+wait 1000
+shot reconnected
+battery 100
+charging off
+wait 1000
+shot completed
+wait 2000
+shot completed_countdown
+charging on
+wait 1000
+key down
+shot charging_again
+power
+shot home
