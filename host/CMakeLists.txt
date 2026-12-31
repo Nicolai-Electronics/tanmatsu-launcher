@@ -161,6 +161,7 @@ set(LAUNCHER_SRCS
     ${REPO}/main/fastopen.c
     ${REPO}/main/filesystem_utils.c
     ${REPO}/main/global_event_handler.c
+    ${REPO}/main/repository_cache.c
     ${REPO}/main/repository_client.c
     ${WIFI_MANAGER_DIR}/wifi_settings.c
 )
@@ -236,7 +237,7 @@ target_link_options(gui_test PRIVATE ${HOST_WRAP_OPTIONS})
 enable_testing()
 
 # Unit tests of launcher code that runs without the launcher (e.g. the pgui glue)
-add_executable(unit_test ${HOST}/src/unit_test.c)
+add_executable(unit_test ${HOST}/src/unit_test.c ${HOST}/src/unit_repository_cache.c)
 target_link_libraries(unit_test PRIVATE launcher_host)
 target_link_options(unit_test PRIVATE ${HOST_WRAP_OPTIONS})
 add_test(NAME unit COMMAND unit_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

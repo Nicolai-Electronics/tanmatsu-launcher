@@ -104,6 +104,7 @@ idf_component_register(
 		"esp_efuse_custom_table.c"
 		"app_metadata_parser.c"
 		"http_download.c"
+		"repository_cache.c"
 		"repository_client.c"
 		"device_information.c"
 		"filesystem_utils.c"

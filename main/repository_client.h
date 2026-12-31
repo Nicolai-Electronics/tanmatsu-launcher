@@ -13,9 +13,14 @@ typedef struct {
 
 void repository_client_prepare_device_query(void);
 
+// The repository's API location: the server URL followed by the configured base URI (e.g. "https://host/v1")
+void repository_client_get_source(const char* base_url, char* out, size_t out_len);
+
 void free_repository_data_json(repository_json_data_t* data);
 bool load_information(const char* base_url, repository_json_data_t* out_data);
 // out_result, if non-NULL, is set to classify the failure reason (timeout, 4xx, 5xx, ...).
+// With an SD card, categories and project lists come from its cache (repository_cache.h) while the repository's
+// version is unchanged.
 bool load_categories(const char* base_url, repository_json_data_t* out_data, http_result_t* out_result);
 bool load_projects(const char* base_url, repository_json_data_t* out_data, const char* category,
                    http_result_t* out_result);

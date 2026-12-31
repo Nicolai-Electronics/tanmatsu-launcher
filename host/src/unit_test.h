@@ -14,3 +14,5 @@ extern int unit_failures;
             unit_failures++;                                     \
         }                                                        \
     } while (0)
+
+void test_repository_cache(void);  // unit_repository_cache.c

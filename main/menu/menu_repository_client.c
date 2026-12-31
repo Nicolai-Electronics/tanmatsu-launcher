@@ -28,6 +28,7 @@
 #include "pax_gfx.h"
 #include "pax_text.h"
 #include "pax_types.h"
+#include "repository_cache.h"
 #include "repository_client.h"
 #include "wifi_connection.h"
 
@@ -275,7 +276,36 @@ static void free_repository_menu_state(void) {
     free_icon_cache();
 }
 
-// Decode base64 icons and download missing ones into the icon cache.
+static pax_buf_t* decode_png_icon(const uint8_t* png_data, size_t png_size) {
+    pax_buf_t* icon = calloc(1, sizeof(pax_buf_t));
+    if (icon == NULL) return NULL;
+    if (!display_image_decode_png_buf(icon, png_data, png_size)) {
+        free(icon);
+        return NULL;
+    }
+    display_image_move_to_spiram(icon);
+    return icon;
+}
+
+// The 32x32 icon file name of a project entry, and the key its cached copy is stored under: the icon is downloaded
+// again when the project's version or icon file name changes
+static const char* get_icon_file(cJSON* entry_obj, char* out_key, size_t key_len) {
+    cJSON* project_obj = cJSON_GetObjectItem(entry_obj, "project");
+    cJSON* icon_obj    = project_obj ? cJSON_GetObjectItem(project_obj, "icon") : NULL;
+    cJSON* icon_32     = icon_obj ? cJSON_GetObjectItem(icon_obj, "32x32") : NULL;
+    if (icon_32 == NULL || !cJSON_IsString(icon_32)) return NULL;
+    cJSON* version_obj = cJSON_GetObjectItem(project_obj, "version");
+    if (cJSON_IsString(version_obj)) {
+        snprintf(out_key, key_len, "%s/%s", version_obj->valuestring, icon_32->valuestring);
+    } else if (cJSON_IsNumber(version_obj)) {
+        snprintf(out_key, key_len, "%d/%s", version_obj->valueint, icon_32->valuestring);
+    } else {
+        snprintf(out_key, key_len, "/%s", icon_32->valuestring);
+    }
+    return icon_32->valuestring;
+}
+
+// Decode base64 icons, load cached icons from the SD card and download missing ones into the icon cache.
 // Called once after loading the project list.
 static void load_all_icons(cJSON* json_projects) {
     int total = cJSON_GetArraySize(json_projects);
@@ -285,7 +315,19 @@ static void load_all_icons(cJSON* json_projects) {
     icon_cache_size = total;
     if (icon_cache == NULL) return;
 
-    // First pass: decode base64 icons from the JSON
+    uint8_t download_icons = DEFAULT_REPO_DOWNLOAD_ICONS;
+    nvs_settings_get_u8(NVS_KEY_REPO_DOWNLOAD_ICONS, DEFAULT_REPO_DOWNLOAD_ICONS, &download_icons);
+
+    char server[128] = {0};
+    nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
+    bool use_cache = false;
+    if (download_icons) {
+        char source[192];
+        repository_client_get_source(server, source, sizeof(source));
+        use_cache = repository_cache_begin(source);
+    }
+
+    // First pass: decode base64 icons from the JSON and load cached icons
     int    missing_count = 0;
     int    idx           = 0;
     cJSON* entry_obj;
@@ -294,23 +336,23 @@ static void load_all_icons(cJSON* json_projects) {
         if (icon_str != NULL && cJSON_IsString(icon_str)) {
             icon_cache[idx] = decode_base64_icon(icon_str->valuestring);
         }
-        if (icon_cache[idx] == NULL) {
-            // Check if this entry has an icon filename we can download
-            cJSON* project_obj = cJSON_GetObjectItem(entry_obj, "project");
-            cJSON* icon_obj    = project_obj ? cJSON_GetObjectItem(project_obj, "icon") : NULL;
-            cJSON* icon_32     = icon_obj ? cJSON_GetObjectItem(icon_obj, "32x32") : NULL;
-            if (icon_32 != NULL && cJSON_IsString(icon_32)) missing_count++;
+        char icon_key[96];
+        if (icon_cache[idx] == NULL && get_icon_file(entry_obj, icon_key, sizeof(icon_key)) != NULL) {
+            cJSON*   slug_obj = cJSON_GetObjectItem(entry_obj, "slug");
+            uint8_t* png_data = NULL;
+            size_t   png_size = 0;
+            if (use_cache && cJSON_IsString(slug_obj) &&
+                repository_cache_load_icon(slug_obj->valuestring, icon_key, &png_data, &png_size)) {
+                icon_cache[idx] = decode_png_icon(png_data, png_size);
+                free(png_data);
+            }
+            if (icon_cache[idx] == NULL) missing_count++;
         }
         idx++;
     }
 
     // Second pass: download missing icons using a single keepalive connection
-    uint8_t download_icons = DEFAULT_REPO_DOWNLOAD_ICONS;
-    nvs_settings_get_u8(NVS_KEY_REPO_DOWNLOAD_ICONS, DEFAULT_REPO_DOWNLOAD_ICONS, &download_icons);
     if (missing_count > 0 && download_icons) {
-        char server[128] = {0};
-        nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
-
         repository_json_data_t info           = {0};
         char                   data_path[128] = {0};
         bool                   have_data_path = false;
@@ -336,11 +378,10 @@ static void load_all_icons(cJSON* json_projects) {
                         continue;
                     }
 
-                    cJSON* slug_obj    = cJSON_GetObjectItem(entry_obj, "slug");
-                    cJSON* project_obj = cJSON_GetObjectItem(entry_obj, "project");
-                    cJSON* icon_obj    = project_obj ? cJSON_GetObjectItem(project_obj, "icon") : NULL;
-                    cJSON* icon_32     = icon_obj ? cJSON_GetObjectItem(icon_obj, "32x32") : NULL;
-                    if (slug_obj == NULL || icon_32 == NULL || !cJSON_IsString(icon_32)) {
+                    cJSON*      slug_obj = cJSON_GetObjectItem(entry_obj, "slug");
+                    char        icon_key[96];
+                    const char* icon_32 = get_icon_file(entry_obj, icon_key, sizeof(icon_key));
+                    if (!cJSON_IsString(slug_obj) || icon_32 == NULL) {
                         idx++;
                         continue;
                     }
@@ -351,17 +392,13 @@ static void load_all_icons(cJSON* json_projects) {
                     progress_dialog(get_icon(ICON_STOREFRONT), "Repository", busy_msg,
                                     (download_num * 100) / missing_count, true);
 
-                    snprintf(url, sizeof(url), "%s%s/%s/%s", server, data_path, slug_obj->valuestring,
-                             icon_32->valuestring);
+                    snprintf(url, sizeof(url), "%s%s/%s/%s", server, data_path, slug_obj->valuestring, icon_32);
                     uint8_t* png_data = NULL;
                     size_t   png_size = 0;
                     if (http_session_download_ram(session, url, &png_data, &png_size) && png_data != NULL) {
-                        pax_buf_t* icon = calloc(1, sizeof(pax_buf_t));
-                        if (icon != NULL && display_image_decode_png_buf(icon, png_data, png_size)) {
-                            display_image_move_to_spiram(icon);
-                            icon_cache[idx] = icon;
-                        } else {
-                            free(icon);
+                        icon_cache[idx] = decode_png_icon(png_data, png_size);
+                        if (icon_cache[idx] != NULL && use_cache) {
+                            repository_cache_store_icon(slug_obj->valuestring, icon_key, png_data, png_size);
                         }
                         free(png_data);
                     }
@@ -370,6 +407,9 @@ static void load_all_icons(cJSON* json_projects) {
                 http_session_end(session);
             }
         }
+    }
+    if (use_cache) {
+        repository_cache_commit();
     }
 
     // Fill remaining NULLs with placeholder icons

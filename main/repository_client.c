@@ -1,5 +1,6 @@
 #include "repository_client.h"
 #include <ctype.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include "esp_log.h"
 #include "http_download.h"
 #include "nvs_settings.h"
+#include "repository_cache.h"
 #include "sdkconfig.h"
 #include "wifi_connection.h"
 
@@ -74,6 +76,28 @@ void free_repository_data_json(repository_json_data_t* data) {
     }
 }
 
+static bool parse(repository_json_data_t* data) {
+    data->json = cJSON_ParseWithLength(data->data, data->size);
+    if (data->json == NULL) {
+        free(data->data);
+        data->data = NULL;
+        data->size = 0;
+        return false;
+    }
+    return true;
+}
+
+static bool download_and_parse_in_session(http_session_t session, const char* url, repository_json_data_t* out_data,
+                                          http_result_t* out_result) {
+    bool success = http_session_download_ram(session, url, (uint8_t**)&out_data->data, &out_data->size);
+    if (out_result != NULL) *out_result = http_session_get_last_result(session);
+    if (!success || !parse(out_data)) {
+        if (success && out_result != NULL) *out_result = HTTP_RESULT_OTHER;
+        return false;
+    }
+    return true;
+}
+
 static bool download_and_parse(const char* url, repository_json_data_t* out_data, http_result_t* out_result) {
     // Free any prior contents so callers can safely re-use the same struct
     // (e.g. the static `projects` global in menu_repository_client) without leaking.
@@ -81,18 +105,72 @@ static bool download_and_parse(const char* url, repository_json_data_t* out_data
     if (out_result != NULL) *out_result = HTTP_RESULT_OTHER;
     http_session_t session = http_session_begin(url);
     if (session == NULL) return false;
-    bool success = http_session_download_ram(session, url, (uint8_t**)&out_data->data, &out_data->size);
-    if (out_result != NULL) *out_result = http_session_get_last_result(session);
+    bool success = download_and_parse_in_session(session, url, out_data, out_result);
     http_session_end(session);
-    if (!success) return false;
-    out_data->json = cJSON_ParseWithLength(out_data->data, out_data->size);
-    if (out_data->json == NULL) {
-        free(out_data->data);
-        out_data->data = NULL;
+    return success;
+}
+
+void repository_client_get_source(const char* base_url, char* out, size_t out_len) {
+    char base_uri[64] = {0};
+    nvs_settings_get_repo_base_uri(base_uri, sizeof(base_uri), DEFAULT_REPO_BASE_URI);
+    snprintf(out, out_len, "%s%s", base_url, base_uri);
+}
+
+// Metadata from the SD card cache while the version that /information reports is the one it was cached at, else from
+// the server (and then cached)
+static bool cached_download_and_parse(const char* base_url, const char* url, repository_json_data_t* out_data,
+                                      http_result_t* out_result) {
+    char source[192];
+    repository_client_get_source(base_url, source, sizeof(source));
+    if (!repository_cache_begin(source)) {
+        return download_and_parse(url, out_data, out_result);
+    }
+
+    free_repository_data_json(out_data);
+    if (out_result != NULL) *out_result = HTTP_RESULT_OTHER;
+
+    char information_url[256];
+    int  res = snprintf(information_url, sizeof(information_url), "%s/information", source);
+    if (res < 0 || res >= sizeof(information_url)) {
+        ESP_LOGE(TAG, "URL is too long");
         return false;
     }
-    if (out_result != NULL) *out_result = HTTP_RESULT_OK;
-    return true;
+
+    http_session_t session = http_session_begin(information_url);
+    if (session == NULL) return false;
+
+    repository_json_data_t information  = {0};
+    bool                   have_version = false;
+    int64_t                version      = 0;
+    if (download_and_parse_in_session(session, information_url, &information, NULL)) {
+        cJSON* version_obj = cJSON_GetObjectItem(information.json, "version");
+        if (cJSON_IsNumber(version_obj)) {
+            version      = (int64_t)version_obj->valuedouble;
+            have_version = true;
+        }
+    } else if (http_session_get_last_result(session) == HTTP_RESULT_TIMEOUT) {
+        if (out_result != NULL) *out_result = HTTP_RESULT_TIMEOUT;
+        http_session_end(session);
+        return false;
+    }
+    free_repository_data_json(&information);
+
+    if (have_version && repository_cache_load_json(version, url, &out_data->data, &out_data->size)) {
+        if (parse(out_data)) {
+            ESP_LOGI(TAG, "Loaded %s from the cache (version %" PRId64 ")", url, version);
+            http_session_end(session);
+            if (out_result != NULL) *out_result = HTTP_RESULT_OK;
+            return true;
+        }
+        ESP_LOGW(TAG, "Cached copy of %s is damaged", url);
+    }
+
+    bool success = download_and_parse_in_session(session, url, out_data, out_result);
+    http_session_end(session);
+    if (success && have_version) {
+        repository_cache_store_json(version, url, out_data->data, out_data->size);
+    }
+    return success;
 }
 
 // Helper functions for API
@@ -143,7 +221,7 @@ bool load_categories(const char* base_url, repository_json_data_t* out_data, htt
         ESP_LOGE(TAG, "URL is too long");
         return false;
     }
-    return download_and_parse(url, out_data, out_result);
+    return cached_download_and_parse(base_url, url, out_data, out_result);
 }
 
 bool load_projects(const char* base_url, repository_json_data_t* out_data, const char* category,
@@ -167,7 +245,7 @@ bool load_projects(const char* base_url, repository_json_data_t* out_data, const
         ESP_LOGE(TAG, "URL is too long");
         return false;
     }
-    return download_and_parse(url, out_data, out_result);
+    return cached_download_and_parse(base_url, url, out_data, out_result);
 }
 
 bool load_projects_paginated(const char* base_url, repository_json_data_t* out_data, const char* category,

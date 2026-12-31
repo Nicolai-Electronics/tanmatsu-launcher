@@ -1,4 +1,5 @@
-// Unit tests of launcher code that doesn't need a running launcher: the pgui glue (components/gui/gui_pgui.c).
+// Unit tests of launcher code that doesn't need a running launcher: the pgui glue (components/gui/gui_pgui.c), themes
+// and the repository cache (unit_repository_cache.c).
 // Exit code 0 if all checks pass.
 #include <stdio.h>
 #include <string.h>
@@ -239,6 +240,7 @@ int main(void) {
     test_theme_derive_fixed();
     test_theme_derive_rules();
     test_theme_identity();
+    test_repository_cache();
     printf("%s: %s\n", HOST_DEVICE, unit_failures ? "FAILED" : "all checks passed");
     return unit_failures ? 1 : 0;
 }
