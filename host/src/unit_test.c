@@ -222,7 +222,8 @@ static void test_theme_identity(void) {
         {DEVICE_VARIANT_COLOR_COMMODORE, THEME_COLOR_BLACK, THEME_COLOR_COMMODORE_BLUE},
         {DEVICE_VARIANT_COLOR_DEFEEST, THEME_COLOR_BLUE, THEME_COLOR_YELLOW},
         {DEVICE_VARIANT_COLOR_YELLOW_RED, THEME_COLOR_YELLOW, THEME_COLOR_RED},
-        {DEVICE_VARIANT_COLOR_ORANGE_CYBERDECK, THEME_COLOR_ORANGE, THEME_COLOR_NONE},
+        {DEVICE_VARIANT_COLOR_ORANGE_BLACK, THEME_COLOR_BLACK, THEME_COLOR_ORANGE},
+        {DEVICE_VARIANT_COLOR_ORANGE_CYBERDECK, THEME_COLOR_BLACK, THEME_COLOR_ORANGE},
         {DEVICE_VARIANT_COLOR_CUSTOM, THEME_COLOR_BLACK, THEME_COLOR_NONE},
         {0x7F, THEME_COLOR_BLACK, THEME_COLOR_NONE},
     };
@@ -232,6 +233,8 @@ static void test_theme_identity(void) {
         CHECK(base == cases[i].base && accent == cases[i].accent, "identity color 0x%02x: base %08x accent %08x",
               cases[i].identity, (unsigned)base, (unsigned)accent);
     }
+    CHECK(!theme_default_dark_from_identity(DEVICE_VARIANT_COLOR_ORANGE_CYBERDECK), "orange cyberdeck: light");
+    CHECK(theme_default_dark_from_identity(DEVICE_VARIANT_COLOR_ORANGE_BLACK), "orange and black: dark");
 }
 
 int main(void) {

@@ -32,7 +32,13 @@ void theme_get_automatic_colors(pax_col_t* out_base, pax_col_t* out_accent) {
 }
 
 bool theme_get_automatic_dark(void) {
-#if defined(CONFIG_BSP_TARGET_TANMATSU) || defined(CONFIG_BSP_TARGET_MCH2022) || defined(CONFIG_BSP_TARGET_HACKADAY2025)
+#if defined(CONFIG_BSP_TARGET_TANMATSU)
+    device_identity_t identity = {0};
+    if (read_device_identity(&identity) == ESP_OK) {
+        return theme_default_dark_from_identity(identity.color);
+    }
+    return true;
+#elif defined(CONFIG_BSP_TARGET_MCH2022) || defined(CONFIG_BSP_TARGET_HACKADAY2025)
     return true;
 #else
     return false;

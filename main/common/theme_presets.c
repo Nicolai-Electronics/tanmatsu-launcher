@@ -81,13 +81,17 @@ void theme_default_from_identity(uint8_t identity_color, pax_col_t* out_base, pa
             break;
         case DEVICE_VARIANT_COLOR_ORANGE_BLACK:
         case DEVICE_VARIANT_COLOR_ORANGE_CYBERDECK:
-            base = THEME_COLOR_ORANGE;
+            accent = THEME_COLOR_ORANGE;
             break;
         default:  // None, black, white, black and white, custom, unknown
             break;
     }
     *out_base   = base;
     *out_accent = accent;
+}
+
+bool theme_default_dark_from_identity(uint8_t identity_color) {
+    return (device_variant_color_t)identity_color != DEVICE_VARIANT_COLOR_ORANGE_CYBERDECK;
 }
 
 uint8_t theme_default_background_from_identity(uint8_t identity_color) {

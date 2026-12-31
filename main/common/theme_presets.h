@@ -2,6 +2,7 @@
 
 // The colors the user can pick for a theme (see THEMES.md, section 2)
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "pax_types.h"
@@ -21,7 +22,8 @@
 // Accent only
 #define THEME_COLOR_GOLD 0xFFD4A537
 
-// The Commodore combination: blue base, red accent
+// The Commodore colors, offered as base and accent on Commodore devices only. The Commodore default is the blue as
+// accent on a black base.
 #define THEME_COLOR_COMMODORE_BLUE 0xFF081FB8
 #define THEME_COLOR_COMMODORE_RED  0xFFCD1C33
 
@@ -44,6 +46,9 @@ char const* theme_preset_name(pax_col_t color);
 // The default base and accent color for a device identity color (device_variant_color_t), see THEMES.md section 2.
 // out_accent is THEME_COLOR_NONE for the default accent.
 void theme_default_from_identity(uint8_t identity_color, pax_col_t* out_base, pax_col_t* out_accent);
+
+// Dark mode as default for a device identity color: on, except for the orange cyberdeck variant
+bool theme_default_dark_from_identity(uint8_t identity_color);
 
 // The default background pattern (GUI_BACKGROUND_*) for a device identity color: hexagons for a known color other
 // than the cyberdeck variants, plain for none, custom and unknown colors and the cyberdeck variants
