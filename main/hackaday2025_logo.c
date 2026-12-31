@@ -933,5 +933,6 @@ static const uint8_t png[] = {
 };
 
 bool hackaday2025_logo_draw(pax_buf_t* buf, int x, int y) {
+    pax_join();
     return pax_insert_png_buf(buf, png, sizeof(png), x, y, 0);
 }
