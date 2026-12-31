@@ -19,6 +19,7 @@ bool theme_get_automatic_dark(void);
 // The derivation inputs from the settings, with automatic colors resolved
 void theme_get_input(theme_input_t* out);
 
-// The background pattern (GUI_BACKGROUND_*); apply with theme_initialize()
+// The background pattern (GUI_BACKGROUND_*); apply with theme_initialize(). When none has been chosen: hexagons on
+// Tanmatsu with a known case color other than cyberdeck and on Hackaday 2025, plain elsewhere.
 uint8_t theme_get_background(void);
 void    theme_set_background(uint8_t pattern);

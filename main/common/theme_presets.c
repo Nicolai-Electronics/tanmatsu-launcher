@@ -1,6 +1,7 @@
 #include "theme_presets.h"
 #include <stddef.h>
 #include "device_information.h"
+#include "gui_style.h"
 
 theme_preset_t const theme_base_presets[] = {
     {"Black", THEME_COLOR_BLACK},   {"Red", THEME_COLOR_RED},       {"Green", THEME_COLOR_GREEN},
@@ -94,4 +95,32 @@ void theme_default_from_identity(uint8_t identity_color, pax_col_t* out_base, pa
     }
     *out_base   = base;
     *out_accent = accent;
+}
+
+uint8_t theme_default_background_from_identity(uint8_t identity_color) {
+    switch ((device_variant_color_t)identity_color) {
+        case DEVICE_VARIANT_COLOR_BLACK:
+        case DEVICE_VARIANT_COLOR_BLUE:
+        case DEVICE_VARIANT_COLOR_RED:
+        case DEVICE_VARIANT_COLOR_GREEN:
+        case DEVICE_VARIANT_COLOR_PURPLE:
+        case DEVICE_VARIANT_COLOR_YELLOW:
+        case DEVICE_VARIANT_COLOR_WHITE:
+        case DEVICE_VARIANT_COLOR_COMMODORE:
+        case DEVICE_VARIANT_COLOR_DEFEEST:
+        case DEVICE_VARIANT_COLOR_BLACK_PURPLE:
+        case DEVICE_VARIANT_COLOR_ORANGE_BLACK:
+        case DEVICE_VARIANT_COLOR_WHITE_PURPLE:
+        case DEVICE_VARIANT_COLOR_BLACK_WHITE:
+        case DEVICE_VARIANT_COLOR_GREEN_BLUE:
+        case DEVICE_VARIANT_COLOR_BLACK_GREEN:
+        case DEVICE_VARIANT_COLOR_YELLOW_RED:
+        case DEVICE_VARIANT_COLOR_RED_BLUE:
+        case DEVICE_VARIANT_COLOR_RED_BLACK:
+        case DEVICE_VARIANT_COLOR_BLACK_BLUE:
+        case DEVICE_VARIANT_COLOR_RED_WHITE:
+            return GUI_BACKGROUND_HEXAGONS;
+        default:  // None, custom, unknown and the cyberdeck variants
+            return GUI_BACKGROUND_PLAIN;
+    }
 }

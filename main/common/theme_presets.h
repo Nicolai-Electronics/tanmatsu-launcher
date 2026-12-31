@@ -44,3 +44,7 @@ char const* theme_preset_name(pax_col_t color);
 // The default base and accent color for a device identity color (device_variant_color_t), see THEMES.md section 2.
 // out_accent is THEME_COLOR_NONE for the default accent.
 void theme_default_from_identity(uint8_t identity_color, pax_col_t* out_base, pax_col_t* out_accent);
+
+// The default background pattern (GUI_BACKGROUND_*) for a device identity color: hexagons for a known color other
+// than the cyberdeck variants, plain for none, custom and unknown colors and the cyberdeck variants
+uint8_t theme_default_background_from_identity(uint8_t identity_color);

@@ -263,10 +263,25 @@ void theme_initialize(void) {
     theme.background_pattern = display_is_epaper() ? GUI_BACKGROUND_PLAIN : theme_get_background();
 }
 
+static uint8_t theme_get_automatic_background(void) {
+#if defined(CONFIG_BSP_TARGET_TANMATSU)
+    device_identity_t identity = {0};
+    if (read_device_identity(&identity) == ESP_OK) {
+        return theme_default_background_from_identity(identity.color);
+    }
+    return GUI_BACKGROUND_PLAIN;
+#elif defined(CONFIG_BSP_TARGET_HACKADAY2025)
+    return GUI_BACKGROUND_HEXAGONS;
+#else
+    return GUI_BACKGROUND_PLAIN;
+#endif
+}
+
 uint8_t theme_get_background(void) {
-    uint8_t pattern = GUI_BACKGROUND_PLAIN;
-    nvs_settings_get_u8("theme.pattern", GUI_BACKGROUND_PLAIN, &pattern);
-    return pattern < GUI_BACKGROUND_COUNT ? pattern : GUI_BACKGROUND_PLAIN;
+    uint8_t automatic = theme_get_automatic_background();
+    uint8_t pattern   = automatic;
+    nvs_settings_get_u8("theme.pattern", automatic, &pattern);
+    return pattern < GUI_BACKGROUND_COUNT ? pattern : automatic;
 }
 
 void theme_set_background(uint8_t pattern) {
