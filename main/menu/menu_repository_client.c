@@ -20,6 +20,7 @@
 #include "icons.h"
 #include "mbedtls/base64.h"
 #include "gui_background.h"
+#include "menu/details_panel.h"
 #include "menu/list_search.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
@@ -788,140 +789,42 @@ static void on_before_draw(gui_screen_t* screen, bool full) {
     }
 }
 
-// ---- The details panel: the selected project's icon, name, version, author, category, status and description, right
-// of the list on wide displays and below it on tall ones; small displays have none
-
-typedef enum {
-    PANEL_NONE,
-    PANEL_RIGHT,
-    PANEL_BELOW,
-} panel_place_t;
-
-static panel_place_t panel_place(pax_buf_t* buffer) {
-    int width = pax_buf_get_width(buffer), height = pax_buf_get_height(buffer);
-    if (FOOTER_TEXT(false, true) || width < 600) {
-        return PANEL_NONE;
-    }
-    return height >= width ? PANEL_BELOW : PANEL_RIGHT;
-}
-
-// The space the panel takes from the content area
-static void panel_reserve(gui_screen_t* screen, pax_buf_t* buffer) {
-    pax_vec2_t area = menu_calc_position(buffer, get_theme());
-    switch (panel_place(buffer)) {
-        case PANEL_RIGHT:
-            screen->reserve_right = (int)((area.x1 - area.x0) * 0.44f);
-            break;
-        case PANEL_BELOW:
-            screen->reserve_bottom = (int)((area.y1 - area.y0) * 0.36f);
-            break;
-        default:
-            break;
-    }
-}
+// ---- The details panel
 
 static char const* json_string(cJSON* object, char const* key) {
     cJSON* item = cJSON_GetObjectItem(object, key);
     return cJSON_IsString(item) ? item->valuestring : NULL;
 }
 
-// Draws text shortened with "..." to fit width
-static void draw_fitted(pax_buf_t* buffer, pax_col_t color, pax_font_t const* font, float size, float x, float y,
-                        float width, char const* text) {
-    char fitted[160];
-    snprintf(fitted, sizeof(fitted), "%s", text);
-    size_t length = strlen(fitted);
-    if (pax_text_size(font, size, fitted).x > width) {
-        while (length > 0) {
-            length--;
-            while (length > 0 && ((unsigned char)fitted[length] & 0xC0) == 0x80) length--;  // Whole UTF-8 characters
-            snprintf(fitted + length, sizeof(fitted) - length, "...");
-            if (pax_text_size(font, size, fitted).x <= width) break;
-        }
-    }
-    pax_draw_text(buffer, color, font, size, x, y, fitted);
-}
-
 static void draw_panel(gui_screen_t* screen, pax_buf_t* buffer, int pos) {
-    gui_theme_t* theme = get_theme();
-    pax_vec2_t   area  = menu_calc_position(buffer, theme);
-    float        x0, y0, x1 = area.x1, y1 = area.y1;
-    if (screen->reserve_right > 0) {
-        x0 = area.x1 - screen->reserve_right + 10;
-        y0 = area.y0;
-    } else {
-        x0 = area.x0;
-        y0 = area.y1 - screen->reserve_bottom + 8;
-    }
-    gui_background_fill(buffer, theme, x0, y0, x1 - x0, y1 - y0);
-    if (pos < 0 || pos >= project_count) {
-        return;
-    }
-    cJSON* wrapper = get_project_by_index(projects.json, project_indices[pos]);
+    cJSON* wrapper = pos >= 0 && pos < project_count ? get_project_by_index(projects.json, project_indices[pos]) : NULL;
     cJSON* project = wrapper ? cJSON_GetObjectItem(wrapper, "project") : NULL;
     if (project == NULL) {
+        details_panel_draw(screen, buffer, NULL);
         return;
     }
-    pax_col_t fg     = theme->palette.color_foreground;
-    pax_col_t dim    = pax_col_lerp(150, theme->palette.color_background, fg);
-    pax_col_t accent = theme->palette.color_highlight_primary;
-    float     size   = theme->menu.text_height;  // The font's own size everywhere: scaled bitmap fonts blur
-    float     pad    = 12;
-    pax_simple_rect(buffer, theme->palette.color_background, x0, y0, x1 - x0, y1 - y0);  // Text reads better on a plain area
-    pax_outline_rect(buffer, dim, x0, y0, x1 - x0 - 1, y1 - y0 - 1);
-
-    int        index = project_indices[pos];
-    pax_buf_t* icon  = index < icon_cache_size ? icon_cache[index] : NULL;
-    float      tx    = x0 + pad;
-    if (icon != NULL) {
-        pax_draw_image_sized(buffer, icon, x0 + pad, y0 + pad, 64, 64);
-        tx += 64 + pad;
-    }
-    char const* name = json_string(project, "name");
-    float text_width = x1 - pad - tx;
-    draw_fitted(buffer, fg, theme->menu.text_font, size, tx, y0 + pad, text_width, name ? name : "");
-
-    char        meta[128];
-    char const* version  = json_string(project, "version");
-    char const* author   = json_string(project, "author");
-    cJSON*      cats     = cJSON_GetObjectItem(project, "categories");
-    cJSON*      category = cJSON_IsArray(cats) ? cJSON_GetArrayItem(cats, 0) : NULL;
-    char        category_label[48] = "";
-    if (cJSON_IsString(category)) {
-        snprintf(category_label, sizeof(category_label), "%s", category->valuestring);
-        category_label[0] = toupper((unsigned char)category_label[0]);
-        for (char* c = category_label; *c; c++) {
-            if (*c == '_') *c = ' ';
-        }
-    }
-    snprintf(meta, sizeof(meta), "%s%s%s%s%s", version ? version : "", version && author ? "  ·  " : "",
-             author ? author : "", category_label[0] && (version || author) ? "  ·  " : "", category_label);
-    draw_fitted(buffer, dim, theme->menu.text_font, size, tx, y0 + pad + size * 1.4f, text_width, meta);
-
+    int    index    = project_indices[pos];
+    cJSON* cats     = cJSON_GetObjectItem(project, "categories");
+    cJSON* category = cJSON_IsArray(cats) ? cJSON_GetArrayItem(cats, 0) : NULL;
+    bool   on_sd    = project_locations[pos] == APP_MGMT_LOCATION_SD || project_locations[pos] == APP_MGMT_LOCATION_SD_PLUGINS;
     char const* status = NULL;
-    bool        on_sd  = project_locations[pos] == APP_MGMT_LOCATION_SD || project_locations[pos] == APP_MGMT_LOCATION_SD_PLUGINS;
     if (project_statuses[pos] == INSTALL_STATUS_UPDATE_AVAILABLE) {
         status = "Update available";
     } else if (project_statuses[pos] == INSTALL_STATUS_INSTALLED) {
         status = on_sd ? "Installed (SD card)" : "Installed";
     }
-    if (status != NULL) {
-        pax_draw_text(buffer, accent, theme->menu.text_font, size, tx, y0 + pad + size * 2.8f, status);
-    }
-
-    float       top    = y0 + pad + (icon != NULL ? 64 : size * 3.6f) + pad;
-    float       bottom = y1 - pad - size;
-    char const* description = json_string(project, "description");
-    if (description != NULL) {
-        gui_draw_text_wrapped(buffer, fg, theme->menu.text_font, size, size * 1.25f,
-                              (pax_vec2_t){x0 + pad, top, x1 - pad, bottom - 4}, description);
-    }
-    char        footer[160];
-    char const* license = json_string(project, "license_type");
-    char const* url     = json_string(project, "repository_url");
-    if (url != NULL && strncmp(url, "https://", 8) == 0) url += 8;
-    snprintf(footer, sizeof(footer), "%s%s%s", license ? license : "", license && url ? "  ·  " : "", url ? url : "");
-    draw_fitted(buffer, dim, theme->menu.text_font, size, x0 + pad, bottom, x1 - x0 - 2 * pad, footer);
+    details_panel_t details = {
+        .icon        = index < icon_cache_size ? icon_cache[index] : NULL,
+        .name        = json_string(project, "name"),
+        .version     = json_string(project, "version"),
+        .author      = json_string(project, "author"),
+        .category    = cJSON_IsString(category) ? category->valuestring : NULL,
+        .status      = status,
+        .description = json_string(project, "description"),
+        .license     = json_string(project, "license_type"),
+        .url         = json_string(project, "repository_url"),
+    };
+    details_panel_draw(screen, buffer, &details);
 }
 
 // ---- Search
@@ -1247,7 +1150,7 @@ void menu_repository_client(char* category, char const* query) {
              .on_before_draw = on_before_draw,
              .user_ctx       = &state,
         };
-        panel_reserve(&screen, display_get_buffer());
+        details_panel_reserve(&screen, display_get_buffer());
         int screen_result = gui_screen_run(&screen);
         list              = screen.root;  // A search puts a new list in place
         position          = pgui_get_selection(list);

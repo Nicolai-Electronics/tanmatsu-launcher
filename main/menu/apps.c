@@ -34,6 +34,7 @@
 #include "icons.h"
 #include "menu/app_inspect.h"
 #include "menu/menu_helpers.h"
+#include "menu/details_panel.h"
 #include "menu/list_search.h"
 #include "menu/message_dialog.h"
 #include "menu/screen_run.h"
@@ -286,6 +287,8 @@ typedef struct {
     size_t         app_count;
     apps_filter_t* filter;
     size_t         shown;      // Apps in the list after filtering
+    int            panel_right;  // Pixels right of the list that the details panel takes (0: none or below the list)
+    app_t*         panel_app;    // The app the details panel shows
 #if !defined(GAMEPAD_UI)
     // The footer for the selected app, in two copies: a changed footer goes into the other copy, and pointing the
     // screen at it redraws the whole screen (as the old code did when the footer type or favorite changed)
@@ -390,6 +393,7 @@ static void apply_filter(gui_screen_t* screen) {
     if (pgui_child_get(list, 0) != NULL) {
         gui_container_select(list, 0);
     }
+    state->panel_app = NULL;
 }
 
 // The category as shown: its first letter in upper case, underscores as spaces ("event_related": "Event related")
@@ -565,7 +569,8 @@ static void draw_search_bar(apps_screen_t* state, pax_buf_t* buffer) {
         }
     }
     list_search_draw_bar(buffer, get_theme(), state->position.x0 + 1, state->position.y0,
-                         state->position.x1 - state->position.x0 - 2, label, state->filter->query, state->shown, all);
+                         state->position.x1 - state->position.x0 - state->panel_right - 2, label, state->filter->query,
+                         state->shown, all);
 }
 
 static app_t* selected_app(gui_screen_t* screen) {
@@ -686,8 +691,49 @@ static void on_before_draw(gui_screen_t* screen, bool full) {
 }
 #endif
 
+// The selected app in the details panel: where it is, and whether it is a favorite or starts at power on
+static void draw_panel(gui_screen_t* screen, pax_buf_t* buffer, app_t* app) {
+    if (app == NULL) {
+        details_panel_draw(screen, buffer, NULL);
+        return;
+    }
+    char status[96] = "";
+    if (app->path != NULL && strncmp(app->path, "/sd", 3) == 0) {
+        strlcat(status, "SD card", sizeof(status));
+    } else if (app->path != NULL && strncmp(app->path, "/int", 4) == 0) {
+        strlcat(status, "Internal", sizeof(status));
+    } else {
+        strlcat(status, "AppFS", sizeof(status));
+    }
+    if (app->favorite) {
+        strlcat(status, "  ·  Favorite", sizeof(status));
+    }
+    if (app->autostart) {
+        strlcat(status, "  ·  Autostart", sizeof(status));
+    }
+    details_panel_t details = {
+        .icon        = app->icon,
+        .name        = app->name,
+        .version     = app->version,
+        .author      = app->author,
+        .category    = app->categories[0],
+        .status      = status,
+        .description = app->description,
+        .license     = app->license_type,
+        .url         = app->repository,
+    };
+    details_panel_draw(screen, buffer, &details);
+}
+
 static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
     apps_screen_t* state = screen->user_ctx;
+    if (screen->reserve_right > 0 || screen->reserve_bottom > 0) {
+        app_t* app = selected_app(screen);
+        if (full || app != state->panel_app) {
+            draw_panel(screen, buffer, app);
+            state->panel_app = app;
+        }
+    }
     if (full && filter_active(state)) {
         draw_search_bar(state, buffer);
     }
@@ -966,7 +1012,9 @@ void menu_apps(void) {
             .on_draw      = on_draw,
             .user_ctx     = &state,
         };
-        result = gui_screen_run(&screen);
+        details_panel_reserve(&screen, buffer);
+        state.panel_right = screen.reserve_right;
+        result            = gui_screen_run(&screen);
 
         // The filter may have put another list in the screen
         list           = screen.root;

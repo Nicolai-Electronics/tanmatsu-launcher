@@ -56,6 +56,7 @@ idf_component_register(
 		"menu/wifi_scan.c"
 		"menu/apps.c"
 		"menu/list_search.c"
+		"menu/details_panel.c"
 		"menu/app_inspect.c"
 		"menu/firmware_update.c"
 		"menu/message_dialog.c"
