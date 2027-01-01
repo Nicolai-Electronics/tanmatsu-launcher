@@ -25,6 +25,7 @@
 #include "esp_loader.h"
 #include "esp_rom_md5.h"
 #include "esp_timer.h"
+#include "esptoolsquared.h"
 #include "miniz.h"
 #include "radio_sdio_port.h"
 #include "wifi_remote.h"
@@ -33,9 +34,17 @@ static const char* TAG = "Radio OTA";
 
 // The radio is flashed through its ROM bootloader over SDIO (esp-serial-flasher with the esp-flasher-stub).
 // 20 MHz is as fast as 40 MHz here: the flasher stub, not the bus clock, limits throughput.
+// Keep write blocks at 1 KB: 16 KB blocks never fit in the stub's SDIO receive buffer and the first write hangs.
 #define RADIO_OTA_SDIO_FREQ_KHZ SDMMC_FREQ_DEFAULT
-#define RADIO_OTA_BLOCK_SIZE    1024   // Compressed bytes per write command; larger blocks never fit in the stub SDIO buffer
-#define RADIO_OTA_ATTEMPTS      3      // The image stays in RAM, so a failed install can simply be retried
+#define RADIO_OTA_BLOCK_SIZE    1024  // Compressed bytes per write command
+#define RADIO_OTA_ATTEMPTS      3     // The image stays in RAM, so a failed install can simply be retried
+
+// Fallback when SDIO fails RADIO_OTA_ATTEMPTS times: the ROM bootloader over UART (esptoolsquared), as before
+#define BSP_UART_TX_C6            53    // UART TX going to ESP32-C6
+#define BSP_UART_RX_C6            54    // UART RX coming from ESP32-C6
+#define RADIO_OTA_UART_BLOCK_SIZE 4096  // Compressed bytes per write command
+#define RADIO_OTA_UART_CMD_TRIES  20    // Tries per command before starting the install over
+#define RADIO_OTA_UART_ATTEMPTS   3     // Full UART installs (bootloader, erase, write) before giving up
 
 extern bool wifi_stack_get_initialized(void);
 
@@ -234,6 +243,137 @@ static bool radio_ota_install(const ota_step_t* steps, int step_count) {
     return false;
 }
 
+// et2 commands fail now and then, and the full-chip erase can outlast its command so the radio may not answer the
+// first write commands: retry every command. A failing command can take up to ~2 s (et2's reply timeout), so
+// RADIO_OTA_UART_CMD_TRIES tries also cover the erase. If a command keeps failing, the install starts over.
+static bool uart_retry(const char*       what, esp_err_t (*attempt)(const ota_step_t*, size_t, uint32_t),
+                       const ota_step_t* step, size_t position, uint32_t seq) {
+    esp_err_t res = ESP_FAIL;
+    for (int try = 1; try <= RADIO_OTA_UART_CMD_TRIES; try++) {
+        res = attempt(step, position, seq);
+        if (res == ESP_OK) {
+            return true;
+        }
+        ESP_LOGW(TAG, "%s over UART failed (%s), try %d of %d", what, esp_err_to_name(res), try,
+                 RADIO_OTA_UART_CMD_TRIES);
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    ESP_LOGE(TAG, "%s over UART failed %d times", what, RADIO_OTA_UART_CMD_TRIES);
+    return false;
+}
+
+static esp_err_t uart_deflate_begin(const ota_step_t* step, size_t position, uint32_t seq) {
+    (void)position;
+    (void)seq;
+    return et2_cmd_deflate_begin(step->uncompressed_size, step->compressed_size, step->offset);
+}
+
+static esp_err_t uart_deflate_data(const ota_step_t* step, size_t position, uint32_t seq) {
+    size_t block_length = step->compressed_size - position;
+    if (block_length > RADIO_OTA_UART_BLOCK_SIZE) {
+        block_length = RADIO_OTA_UART_BLOCK_SIZE;
+    }
+    return et2_cmd_deflate_data(step->compressed_data + position, block_length, seq);
+}
+
+static esp_err_t uart_deflate_finish(const ota_step_t* step, size_t position, uint32_t seq) {
+    (void)step;
+    (void)position;
+    (void)seq;
+    return et2_cmd_deflate_finish(false);
+}
+
+// One UART install: put the radio in bootloader mode, start the flasher stub, erase the flash and write all parts
+static bool radio_ota_install_uart_once(const ota_step_t* steps, int step_count) {
+    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Connecting to radio over UART...", false);
+
+    bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
+    vTaskDelay(pdMS_TO_TICKS(50));
+    uart_flush_input(UART_NUM_0);  // Drop anything left over from an earlier attempt
+    bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_BOOTLOADER);
+    vTaskDelay(pdMS_TO_TICKS(1000));
+
+    esp_err_t res = et2_sync();
+    if (res != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to sync with radio over UART: %s", esp_err_to_name(res));
+        return false;
+    }
+    uint32_t chip_id = 0;
+    res              = et2_detect(&chip_id);
+    if (res != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to detect radio chip over UART: %s", esp_err_to_name(res));
+        return false;
+    }
+    ESP_LOGI(TAG, "Radio chip id over UART: 0x%08" PRIx32, chip_id);
+    res = et2_run_stub();
+    if (res != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to run flashing stub over UART: %s", esp_err_to_name(res));
+        return false;
+    }
+
+    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Erasing...", false);
+    res = et2_cmd_erase_flash();
+    if (res != ESP_OK) {
+        // The erase can outlast the command timeout; the first write command is retried until the radio responds
+        ESP_LOGW(TAG, "Erase command over UART returned %s, continuing", esp_err_to_name(res));
+    }
+
+    char text[128];
+    for (int i = 0; i < step_count; i++) {
+        snprintf(text, sizeof(text), "Part %d of %d:\nPreparing...", i + 1, step_count);
+        progress_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", text, 0, false);
+        if (!uart_retry("Starting to write", uart_deflate_begin, &steps[i], 0, 0)) {
+            return false;
+        }
+
+        size_t   position     = 0;
+        uint32_t seq          = 0;
+        uint32_t total_blocks = (steps[i].compressed_size + RADIO_OTA_UART_BLOCK_SIZE - 1) / RADIO_OTA_UART_BLOCK_SIZE;
+        while (position < steps[i].compressed_size) {
+            snprintf(text, sizeof(text), "Part %d of %d:\nWriting to radio over UART...", i + 1, step_count);
+            progress_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", text, (seq * 100) / total_blocks, false);
+            if (!uart_retry("Writing", uart_deflate_data, &steps[i], position, seq)) {
+                return false;
+            }
+            seq++;
+            position += RADIO_OTA_UART_BLOCK_SIZE;
+        }
+
+        if (!uart_retry("Finishing", uart_deflate_finish, &steps[i], 0, 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Fallback: install over UART, starting over from the bootloader up to RADIO_OTA_UART_ATTEMPTS times. There is no
+// read-back verification here: at 115200 baud reading back the image would take minutes.
+static bool radio_ota_install_uart(const ota_step_t* steps, int step_count) {
+    if (!uart_is_driver_installed(UART_NUM_0)) {
+        esp_err_t res = uart_driver_install(UART_NUM_0, 256, 256, 0, NULL, 0);
+        if (res != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to install UART driver: %s", esp_err_to_name(res));
+            return false;
+        }
+    }
+    if (uart_set_pin(UART_NUM_0, BSP_UART_TX_C6, BSP_UART_RX_C6, -1, -1) != ESP_OK ||
+        uart_set_baudrate(UART_NUM_0, 115200) != ESP_OK || et2_setif_uart(UART_NUM_0) != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to configure UART to the radio");
+        return false;
+    }
+
+    for (int attempt = 1; attempt <= RADIO_OTA_UART_ATTEMPTS; attempt++) {
+        if (attempt > 1) {
+            ESP_LOGW(TAG, "Retrying radio installation over UART (attempt %d of %d)", attempt, RADIO_OTA_UART_ATTEMPTS);
+        }
+        if (radio_ota_install_uart_once(steps, step_count)) {
+            ESP_LOGI(TAG, "Radio firmware installed over UART");
+            return true;
+        }
+    }
+    return false;
+}
+
 static void radio_ota_free_steps(ota_step_t* steps, int count) {
     for (int j = 0; j < count; j++) {
         free(steps[j].compressed_data);
@@ -353,6 +493,10 @@ esp_err_t radio_ota_update(void) {
     radio_ota_stop_hosted();
 
     bool success = radio_ota_install(steps, step_count);
+    if (!success) {
+        ESP_LOGW(TAG, "Installing over SDIO failed %d times, falling back to UART", RADIO_OTA_ATTEMPTS);
+        success = radio_ota_install_uart(steps, step_count);
+    }
 
     radio_ota_free_steps(steps, step_count);
     bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);

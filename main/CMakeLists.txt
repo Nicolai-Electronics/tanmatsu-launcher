@@ -63,7 +63,6 @@ idf_component_register(
 		"menu/settings_clock_timezone.c"
 		"menu/charging_mode.c"
 		"menu/textedit.c"
-		"menu/radio_update.c"
 		"menu/nametag.c"
 		"menu/menu_repository_client.c"
 		"menu/menu_repository_client_categories.c"
