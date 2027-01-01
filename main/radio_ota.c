@@ -20,12 +20,22 @@
 
 #define BASE_URL "https://ota.tanmatsu.cloud/radio-v3.6.0"
 
-#include "esptoolsquared.h"
+#include <inttypes.h>
+#include <stdlib.h>
+#include "esp_loader.h"
+#include "esp_rom_md5.h"
+#include "esp_timer.h"
+#include "miniz.h"
+#include "radio_sdio_port.h"
+#include "wifi_remote.h"
 
 static const char* TAG = "Radio OTA";
 
-#define BSP_UART_TX_C6 53  // UART TX going to ESP32-C6
-#define BSP_UART_RX_C6 54  // UART RX coming from ESP32-C6
+// The radio is flashed through its ROM bootloader over SDIO (esp-serial-flasher with the esp-flasher-stub).
+// 20 MHz is as fast as 40 MHz here: the flasher stub, not the bus clock, limits throughput.
+#define RADIO_OTA_SDIO_FREQ_KHZ SDMMC_FREQ_DEFAULT
+#define RADIO_OTA_BLOCK_SIZE    1024   // Compressed bytes per write command; larger blocks never fit in the stub SDIO buffer
+#define RADIO_OTA_ATTEMPTS      3      // The image stays in RAM, so a failed install can simply be retried
 
 extern bool wifi_stack_get_initialized(void);
 
@@ -34,6 +44,7 @@ typedef struct {
     size_t   compressed_size;
     size_t   uncompressed_size;
     uint32_t offset;
+    char     md5[ESP_ROM_MD5_DIGEST_LEN * 2 + 1];  // MD5 of the uncompressed data, as lowercase hex
 } ota_step_t;
 
 #define RADIO_OTA_MAX_STEPS 16
@@ -54,63 +65,180 @@ static void download_callback(size_t download_position, size_t file_size, const 
     progress_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", text, percentage, true);
 };
 
-static bool radio_prepare(void) {
-    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Stopping WiFi...", false);
-
-    esp_wifi_stop();
-
-    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Starting updater...", false);
-
-    printf("Install UART driver...\r\n");
-    uart_driver_install(UART_NUM_0, 256, 256, 0, NULL, 0);
-    ESP_ERROR_CHECK(uart_set_pin(UART_NUM_0, BSP_UART_TX_C6, BSP_UART_RX_C6, -1, -1));
-    ESP_ERROR_CHECK(uart_set_baudrate(UART_NUM_0, 115200));
-
-    printf("Switching radio off...\r\n");
-    bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
-    vTaskDelay(pdMS_TO_TICKS(50));
-    printf("Switching radio to bootloader mode...\r\n");
-    bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_BOOTLOADER);
-    vTaskDelay(pdMS_TO_TICKS(1000));
-
-    esp_log_level_set("et2", ESP_LOG_DEBUG);
-    ESP_ERROR_CHECK(et2_setif_uart(UART_NUM_0));
-
-    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Synchronizing with radio...", false);
-    printf("Synchronizing with radio...\r\n");
-
-    esp_err_t res = et2_sync();
-    if (res != ESP_OK) {
-        printf("Failed to sync with radio: %s\r\n", esp_err_to_name(res));
-        busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to sync with radio", false);
-        vTaskDelay(pdMS_TO_TICKS(2000));
+// Inflate a downloaded part on the host: checks the zlib stream (including its adler32) and the uncompressed size,
+// and computes the MD5 the radio's flash is verified against after writing. Nothing is sent to the radio yet.
+static bool radio_ota_inspect_step(ota_step_t* step) {
+    tinfl_decompressor* decompressor = malloc(sizeof(tinfl_decompressor));
+    uint8_t*            dictionary   = malloc(TINFL_LZ_DICT_SIZE);
+    if (decompressor == NULL || dictionary == NULL) {
+        ESP_LOGE(TAG, "Failed to allocate memory to inspect firmware part");
+        free(decompressor);
+        free(dictionary);
         return false;
     }
 
-    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Detecting radio...", false);
-    printf("Detecting radio...\r\n");
+    tinfl_init(decompressor);
+    md5_context_t md5_context;
+    esp_rom_md5_init(&md5_context);
 
-    uint32_t chip_id;
-    res = et2_detect(&chip_id);
-    if (res != ESP_OK) {
-        printf("Failed to detect radio chip: %s\r\n", esp_err_to_name(res));
-        busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to detect radio chip", false);
-        vTaskDelay(pdMS_TO_TICKS(2000));
+    size_t       in_position   = 0;
+    size_t       dict_position = 0;
+    size_t       total_out     = 0;
+    tinfl_status status;
+    do {
+        size_t in_bytes   = step->compressed_size - in_position;
+        size_t out_bytes  = TINFL_LZ_DICT_SIZE - dict_position;
+        status            = tinfl_decompress(decompressor, &step->compressed_data[in_position], &in_bytes, dictionary,
+                                             &dictionary[dict_position], &out_bytes, TINFL_FLAG_PARSE_ZLIB_HEADER);
+        in_position      += in_bytes;
+        esp_rom_md5_update(&md5_context, &dictionary[dict_position], out_bytes);
+        total_out     += out_bytes;
+        dict_position  = (dict_position + out_bytes) & (TINFL_LZ_DICT_SIZE - 1);
+    } while (status == TINFL_STATUS_HAS_MORE_OUTPUT);
+
+    uint8_t digest[ESP_ROM_MD5_DIGEST_LEN];
+    esp_rom_md5_final(digest, &md5_context);
+    for (size_t i = 0; i < sizeof(digest); i++) {
+        sprintf(&step->md5[i * 2], "%02x", digest[i]);
+    }
+
+    free(decompressor);
+    free(dictionary);
+
+    if (status != TINFL_STATUS_DONE) {
+        ESP_LOGE(TAG, "Firmware part is not a valid zlib stream (status %d)", (int)status);
         return false;
     }
-    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Detected radio chip, starting stub...", false);
-    printf("Detected chip id: 0x%08" PRIx32 "\r\n", chip_id);
-
-    res = et2_run_stub();
-
-    if (res != ESP_OK) {
-        printf("Failed to run flashing stub: %s\r\n", esp_err_to_name(res));
-        busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to run flashing stub", false);
-        vTaskDelay(pdMS_TO_TICKS(2000));
+    if (total_out != step->uncompressed_size) {
+        ESP_LOGE(TAG, "Firmware part inflates to %zu bytes, expected %zu", total_out, step->uncompressed_size);
         return false;
     }
-
+    ESP_LOGI(TAG, "Firmware part for 0x%08" PRIx32 ": %zu -> %zu bytes, MD5 %s", step->offset, step->compressed_size,
+             total_out, step->md5);
     return true;
+}
+
+// Stop ESP-Hosted: the radio's SDIO bus (SDMMC slot 1) is used to talk to its ROM bootloader instead
+static void radio_ota_stop_hosted(void) {
+    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Stopping WiFi...", false);
+    esp_wifi_stop();
+    if (wifi_remote_get_initialized()) {
+        wifi_remote_deinitialize();  // esp_hosted_deinit()
+    }
+}
+
+static esp_loader_error_t radio_ota_write_step(esp_loader_t* loader, const ota_step_t* step, int index, int count) {
+    esp_loader_flash_deflate_cfg_t cfg = {
+        .offset          = step->offset,
+        .image_size      = step->uncompressed_size,
+        .compressed_size = step->compressed_size,
+        .block_size      = RADIO_OTA_BLOCK_SIZE,
+    };
+
+    char text[128];
+    snprintf(text, sizeof(text), "Part %d of %d:\nPreparing...", index + 1, count);
+    progress_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", text, 0, false);
+
+    esp_loader_error_t res = esp_loader_flash_deflate_start(loader, &cfg);
+    if (res != ESP_LOADER_SUCCESS) {
+        ESP_LOGE(TAG, "Failed to start writing part %d: %d", index + 1, res);
+        return res;
+    }
+
+    size_t  position        = 0;
+    uint8_t last_percentage = 0xFF;
+    while (position < step->compressed_size) {
+        size_t block_length = step->compressed_size - position;
+        if (block_length > RADIO_OTA_BLOCK_SIZE) {
+            block_length = RADIO_OTA_BLOCK_SIZE;
+        }
+
+        uint8_t percentage = (uint8_t)((position * 100) / step->compressed_size);
+        if (percentage != last_percentage) {
+            last_percentage = percentage;
+            snprintf(text, sizeof(text), "Part %d of %d:\nWriting to radio...", index + 1, count);
+            progress_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", text, percentage, false);
+        }
+
+        res = esp_loader_flash_deflate_write(loader, &cfg, &step->compressed_data[position], block_length);
+        if (res != ESP_LOADER_SUCCESS) {
+            ESP_LOGE(TAG, "Failed to write part %d at %zu: %d", index + 1, position, res);
+            return res;
+        }
+        position += block_length;
+    }
+
+    res = esp_loader_flash_deflate_finish(loader, &cfg);
+    if (res != ESP_LOADER_SUCCESS) {
+        ESP_LOGE(TAG, "Failed to finish writing part %d: %d", index + 1, res);
+        return res;
+    }
+
+    snprintf(text, sizeof(text), "Part %d of %d:\nVerifying...", index + 1, count);
+    progress_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", text, 100, false);
+    res = esp_loader_flash_verify_known_md5(loader, step->offset, step->uncompressed_size, (const uint8_t*)step->md5);
+    if (res != ESP_LOADER_SUCCESS) {
+        ESP_LOGE(TAG, "Verification of part %d failed: %d", index + 1, res);
+    }
+    return res;
+}
+
+// Connect to the radio's ROM bootloader over SDIO, erase its flash and write all parts
+static bool radio_ota_install(const ota_step_t* steps, int step_count) {
+    for (int attempt = 1; attempt <= RADIO_OTA_ATTEMPTS; attempt++) {
+        if (attempt > 1) {
+            ESP_LOGW(TAG, "Retrying radio installation (attempt %d of %d)", attempt, RADIO_OTA_ATTEMPTS);
+        }
+
+        busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Connecting to radio...", false);
+        radio_sdio_port_t port;
+        radio_sdio_port_setup(&port, RADIO_OTA_SDIO_FREQ_KHZ);
+        esp_loader_t       loader = {0};
+        esp_loader_error_t res    = esp_loader_init_sdio(&loader, &port.port);
+        if (res == ESP_LOADER_SUCCESS) {
+            esp_loader_connect_args_t connect_args = ESP_LOADER_CONNECT_DEFAULT();
+            connect_args.trials                    = 5;
+            res                                    = esp_loader_connect(&loader, &connect_args);
+        }
+        if (res != ESP_LOADER_SUCCESS) {
+            ESP_LOGE(TAG, "Failed to connect to the radio bootloader over SDIO: %d", res);
+            esp_loader_deinit(&loader);
+            continue;
+        }
+
+        busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Erasing...", false);
+        int64_t start = esp_timer_get_time();
+        res           = esp_loader_flash_erase(&loader);
+        if (res != ESP_LOADER_SUCCESS) {
+            ESP_LOGE(TAG, "Failed to erase radio flash: %d", res);
+            esp_loader_deinit(&loader);
+            continue;
+        }
+        ESP_LOGI(TAG, "Radio flash erased in %lld ms", (esp_timer_get_time() - start) / 1000);
+
+        for (int i = 0; i < step_count && res == ESP_LOADER_SUCCESS; i++) {
+            start = esp_timer_get_time();
+            res   = radio_ota_write_step(&loader, &steps[i], i, step_count);
+            if (res == ESP_LOADER_SUCCESS) {
+                ESP_LOGI(TAG, "Part %d of %d written and verified in %lld ms", i + 1, step_count,
+                         (esp_timer_get_time() - start) / 1000);
+            }
+        }
+
+        esp_loader_deinit(&loader);
+        if (res == ESP_LOADER_SUCCESS) {
+            ESP_LOGI(TAG, "Radio firmware installed");
+            return true;
+        }
+    }
+    return false;
+}
+
+static void radio_ota_free_steps(ota_step_t* steps, int count) {
+    for (int j = 0; j < count; j++) {
+        free(steps[j].compressed_data);
+        steps[j].compressed_data = NULL;
+    }
 }
 
 esp_err_t radio_ota_update(void) {
@@ -178,9 +306,7 @@ esp_err_t radio_ota_update(void) {
         cJSON* size_obj   = cJSON_GetObjectItem(step_json, "size");
         cJSON* file_obj   = cJSON_GetObjectItem(step_json, "file");
         if (!cJSON_IsNumber(offset_obj) || !cJSON_IsNumber(size_obj) || !cJSON_IsString(file_obj)) {
-            for (int j = 0; j < i; j++) {
-                free(steps[j].compressed_data);
-            }
+            radio_ota_free_steps(steps, i);
             http_session_end(session);
             cJSON_Delete(instructions_json);
             free(instructions_data);
@@ -193,16 +319,14 @@ esp_err_t radio_ota_update(void) {
         const char* filename       = file_obj->valuestring;
 
         char url[256] = {0};
-        sprintf(url, BASE_URL "/%s", filename);
+        snprintf(url, sizeof(url), BASE_URL "/%s", filename);
         char message[256] = {0};
-        sprintf(message, "Downloading firmware part %d of %d...", i + 1, step_count);
+        snprintf(message, sizeof(message), "Downloading firmware part %d of %d...", i + 1, step_count);
 
         http_session_set_callback(session, download_callback, message);
         dl_res = http_session_download_ram(session, url, &steps[i].compressed_data, &steps[i].compressed_size);
         if (!dl_res) {
-            for (int j = 0; j < i; j++) {
-                free(steps[j].compressed_data);
-            }
+            radio_ota_free_steps(steps, i);
             http_session_end(session);
             cJSON_Delete(instructions_json);
             free(instructions_data);
@@ -212,103 +336,33 @@ esp_err_t radio_ota_update(void) {
     }
 
     http_session_end(session);
+    cJSON_Delete(instructions_json);
+    free(instructions_data);
 
-    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Disabling radio stack...", false);
-    if (!radio_prepare()) {
-        bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
-        for (int j = 0; j < step_count; j++) {
-            free(steps[j].compressed_data);
+    // Check every part before touching the radio
+    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Checking firmware...", false);
+    for (int i = 0; i < step_count; i++) {
+        if (!radio_ota_inspect_step(&steps[i])) {
+            radio_ota_free_steps(steps, step_count);
+            message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Downloaded radio firmware is corrupt",
+                           "Quit");
+            return ESP_FAIL;
         }
-        cJSON_Delete(instructions_json);
-        free(instructions_data);
-        message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to connect to radio in bootloader mode",
-                       "Quit");
+    }
+
+    radio_ota_stop_hosted();
+
+    bool success = radio_ota_install(steps, step_count);
+
+    radio_ota_free_steps(steps, step_count);
+    bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
+
+    if (!success) {
+        message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to install radio firmware", "Quit");
         esp_restart();
         return ESP_FAIL;
     }
 
-    busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Erasing...", false);
-
-    esp_err_t res = et2_cmd_erase_flash();
-    /*if (res != ESP_OK) {
-        bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
-        for (int j = 0; j < step_count; j++) {
-            free(steps[j].compressed_data);
-        }
-        cJSON_Delete(instructions_json);
-        free(instructions_data);
-        message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to erase flash", "Quit");
-        return res;
-    }*/
-
-    for (int i = 0; i < step_count; i++) {
-        busy_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Preparing...", false);
-        while (et2_cmd_deflate_begin(steps[i].uncompressed_size, steps[i].compressed_size, steps[i].offset) != ESP_OK) {
-            vTaskDelay(pdMS_TO_TICKS(100));
-        }
-        /*if (res != ESP_OK) {
-            bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
-            for (int j = 0; j < i; j++) {
-                free(steps[j].compressed_data);
-            }
-            cJSON_Delete(instructions_json);
-            free(instructions_data);
-            message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to start flashing", "Quit");
-            return res;
-        }*/
-
-        size_t   position     = 0;
-        uint32_t seq          = 0;
-        uint32_t total_blocks = (steps[i].compressed_size + 4095) / 4096;
-        while (position < steps[i].compressed_size) {
-            size_t block_length = steps[i].compressed_size - position;
-            if (block_length > 4096) {
-                block_length = 4096;
-            }
-
-            char buffer[128] = {0};
-            snprintf(buffer, sizeof(buffer),
-                     "Part %d of %d:\nWriting %zu bytes to radio (block %" PRIu32 " of %" PRIu32 ")...\r\n", i + 1,
-                     step_count, block_length, seq, total_blocks);
-            fputs(buffer, stdout);
-            progress_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", buffer, (seq * 100) / total_blocks, false);
-            while (et2_cmd_deflate_data(steps[i].compressed_data + position, block_length, seq) != ESP_OK) {
-                vTaskDelay(pdMS_TO_TICKS(100));
-            }
-            /*if (res != ESP_OK) {
-                bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
-                for (int j = 0; j < step_count; j++) {
-                    free(steps[j].compressed_data);
-                }
-                cJSON_Delete(instructions_json);
-                free(instructions_data);
-                message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to write data", "Quit");
-                return ESP_FAIL;
-            }*/
-            seq++;
-            position += block_length;
-        }
-        while (et2_cmd_deflate_finish(false) != ESP_OK) {
-            vTaskDelay(pdMS_TO_TICKS(100));
-        }
-        /*if (res != ESP_OK) {
-            bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
-            for (int j = 0; j < step_count; j++) {
-                free(steps[j].compressed_data);
-            }
-            cJSON_Delete(instructions_json);
-            free(instructions_data);
-            message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Failed to finalize flashing", "Quit");
-            return res;
-        }*/
-    }
-
-    for (int j = 0; j < step_count; j++) {
-        free(steps[j].compressed_data);
-    }
-    cJSON_Delete(instructions_json);
-    free(instructions_data);
-    bsp_power_set_radio_state(BSP_POWER_RADIO_STATE_OFF);
     message_dialog(get_icon(ICON_SYSTEM_UPDATE), "Radio update", "Radio update completed successfully!", "Quit");
 
     esp_restart();

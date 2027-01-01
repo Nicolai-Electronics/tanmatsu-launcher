@@ -83,6 +83,7 @@ idf_component_register(
 		"menu/sensors.c"
 		"menu/signature_test.c"
 		"radio_ota.c"
+		"radio_sdio_port.c"
 		"lora_settings_handler.c"
 		"radio_system_protocol_client.c"
 		"radio_badgelink_protocol_client.c"
@@ -170,6 +171,11 @@ if(CONFIG_ENABLE_LAUNCHERPLUGINS AND "${idf_target}" STREQUAL "esp32p4")
 # values are available here. The early-scan REQUIRES list above can't depend
 # on CONFIG_* values, so plugin-only deps must be added through this hook.
 idf_component_optional_requires(PRIVATE badge-elf badge-elf-api plugin-api)
+endif()
+
+if(CONFIG_BSP_TARGET_TANMATSU)
+# Radio firmware update over SDIO through the ESP32-C6 ROM bootloader (radio_ota.c, radio_sdio_port.c)
+idf_component_optional_requires(PRIVATE esp-serial-flasher esp_driver_sdmmc sdmmc)
 endif()
 
 if (FAT STREQUAL "1")

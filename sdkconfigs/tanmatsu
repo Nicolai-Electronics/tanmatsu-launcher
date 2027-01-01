@@ -60,3 +60,5 @@ CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
 # Use vendored ESP HAL LCD component
 MIPI_DSI_ABSTRACTION_USE_VENDORED_ESP_HAL_LCD=y
 
+# Radio firmware update over SDIO: esp-serial-flasher with the Tanmatsu port in main/radio_sdio_port.c
+CONFIG_SERIAL_FLASHER_PORT_UART=n
