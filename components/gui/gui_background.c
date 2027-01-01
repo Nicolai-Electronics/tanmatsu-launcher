@@ -54,7 +54,61 @@ static void draw_hexagons(pax_buf_t* buffer, gui_theme_t const* theme) {
     }
 }
 
-// Drawing the pattern takes about 100 ms, so it is drawn once into a buffer like the screen's (same size, format and
+// After the cyberdeck front: a frame with 45 degree corners and an inner line that steps in like the one around its
+// display, tabs on the edges, hazard stripes, vent slots and groups of three lines. Laid out for 800 x 480 and scaled.
+static void draw_cyberdeck(pax_buf_t* buffer, gui_theme_t const* theme) {
+    float     w = pax_buf_get_width(buffer), h = pax_buf_get_height(buffer), k = fminf(w / 800.0f, h / 480.0f);
+    pax_col_t bg     = theme->palette.color_background;
+    pax_col_t line   = pax_col_lerp(60, bg, theme->palette.color_foreground);
+    pax_col_t faint  = pax_col_lerp(40, bg, theme->palette.color_foreground);
+    pax_col_t accent = pax_col_lerp(150, bg, theme->palette.color_highlight_primary);
+    pax_col_t soft   = pax_col_lerp(90, bg, theme->palette.color_highlight_primary);
+
+    float top    = theme->header.height + theme->header.vertical_margin * 2 + 6 * k;
+    float bottom = h - theme->footer.height - theme->footer.vertical_margin * 2 - 6 * k;
+    float left = 8 * k, right = w - 8 * k, c = 18 * k;
+
+    pax_vec2f frame[] = {{left + c, top},     {right - c, top},   {right, top + c},   {right, bottom - c},
+                         {right - c, bottom}, {left + c, bottom}, {left, bottom - c}, {left, top + c}};
+    pax_outline_shape(buffer, line, 8, frame);
+
+    float     d = 5 * k, cc = c - d * 0.4142f, s = 7 * k;  // Inset corners: shorter by tan(22.5) * inset
+    float     x0 = left + d, x1 = right - d, y0 = top + d, y1 = bottom - d, ys = y0 + (y1 - y0) * 0.38f;
+    pax_vec2f inner[] = {{x0 + cc, y0},     {x1 - cc, y0},     {x1, y0 + cc},    {x1, y1 - cc}, {x1 - cc, y1},
+                         {x0 + s + cc, y1}, {x0 + s, y1 - cc}, {x0 + s, ys + s}, {x0, ys},      {x0, y0 + cc}};
+    pax_outline_shape(buffer, soft, 10, inner);
+
+    float const tabs[] = {0.12f, 0.58f, 0.68f};  // Left: all three, right: the last two (A and B)
+    for (int i = 0; i < 3; i++) {
+        float y = top + (bottom - top) * tabs[i];
+        pax_simple_rect(buffer, accent, left - 5 * k, y, 4 * k, 14 * k);
+        if (i > 0) {
+            pax_simple_rect(buffer, accent, right + k, y, 4 * k, 14 * k);
+        }
+    }
+    pax_draw_tri(buffer, accent, left, bottom, left + c, bottom, left, bottom - c);
+    pax_draw_tri(buffer, accent, right, bottom, right - c, bottom, right, bottom - c);
+
+    for (int i = 0; i < 5; i++) {  // Hazard stripes
+        float     sx = right - 22 * k, sw = 13 * k, sy = top + 34 * k + i * 17 * k, sh = 9 * k;
+        pax_vec2f stripe[] = {{sx, sy + sw}, {sx + sw, sy}, {sx + sw, sy + sh}, {sx, sy + sw + sh}};
+        pax_draw_shape(buffer, line, 4, stripe);
+    }
+    for (int i = 0; i < 6; i++) {  // Vent slots
+        float y = bottom - c - 14 * k - i * 6 * k;
+        pax_simple_rect(buffer, faint, left + 10 * k, y, 24 * k, 2 * k);
+        pax_simple_rect(buffer, faint, right - 34 * k, y, 24 * k, 2 * k);
+    }
+    for (int i = 0; i < 3; i++) {  // Groups of three lines, top and bottom
+        for (int side = -1; side <= 1; side += 2) {
+            float x = side < 0 ? w / 2 - 180 * k : w / 2 + 70 * k;
+            pax_simple_rect(buffer, soft, x, top + 8 * k + i * 4 * k, 110 * k, 1.5f * k);
+            pax_simple_rect(buffer, soft, x, bottom - 8 * k - i * 4 * k, 110 * k, 1.5f * k);
+        }
+    }
+}
+
+// Drawing a pattern takes up to 100 ms, so it is drawn once into a buffer like the screen's (same size, format and
 // orientation) and copied from there. It is drawn again when the pattern, the colors or the screen buffer change.
 typedef struct {
     uint8_t           pattern;
@@ -99,7 +153,11 @@ static bool cache_prepare(pax_buf_t* screen, gui_theme_t const* theme) {
     pax_buf_reversed(&cache, key.reversed);
     pax_buf_set_orientation(&cache, key.orientation);
     pax_background(&cache, key.background);
-    draw_hexagons(&cache, theme);
+    if (key.pattern == GUI_BACKGROUND_CYBERDECK) {
+        draw_cyberdeck(&cache, theme);
+    } else {
+        draw_hexagons(&cache, theme);
+    }
     pax_join();
     cache_key   = key;
     cache_valid = true;
