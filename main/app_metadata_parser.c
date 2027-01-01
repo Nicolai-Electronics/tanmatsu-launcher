@@ -221,6 +221,9 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
     }
 
     cJSON* repository_obj = cJSON_GetObjectItem(root, "repository");
+    if (repository_obj == NULL) {
+        repository_obj = cJSON_GetObjectItem(root, "repository_url");  // As the app repository names it
+    }
     if (repository_obj && (repository_obj->valuestring != NULL)) {
         app->repository = strdup(repository_obj->valuestring);
     }
