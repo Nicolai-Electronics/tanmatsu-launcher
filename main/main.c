@@ -632,8 +632,8 @@ void app_main(void) {
         char* autostart_slug = malloc(APP_MAX_SLUG_SIZE);
         if (autostart_slug) {
             if (app_autostart_get(autostart_slug) == ESP_OK && strlen(autostart_slug) > 0) {
-                app_t* apps[MAX_NUM_APPS] = {0};
-                size_t number_of_apps     = create_list_of_apps(apps, MAX_NUM_APPS);
+                app_t** apps           = calloc(MAX_NUM_APPS, sizeof(app_t*));
+                size_t  number_of_apps = apps != NULL ? create_list_of_apps(apps, MAX_NUM_APPS) : 0;
 
                 app_t* app = NULL;
                 for (size_t i = 0; i < number_of_apps; i++) {
@@ -647,7 +647,10 @@ void app_main(void) {
                 if (app == NULL) {
                     ESP_LOGE(TAG, "Could not find application '%s' to autostart, disabling autostart.", autostart_slug);
                     app_autostart_get(NULL);  // Reset autostart NVS entry when app can not be found
-                    free_list_of_apps(apps, MAX_NUM_APPS);
+                    if (apps != NULL) {
+                        free_list_of_apps(apps, MAX_NUM_APPS);
+                        free(apps);
+                    }
                 } else {
                     bool canceled = false;
                     for (uint8_t i = 4; i >= 1; i--) {
@@ -684,6 +687,7 @@ void app_main(void) {
                         reinit_startup_dialog();
                     }
                     free_list_of_apps(apps, MAX_NUM_APPS);
+                    free(apps);
                 }
             }
             free(autostart_slug);

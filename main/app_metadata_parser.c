@@ -8,6 +8,7 @@
 #include "bsp/device.h"
 #include "cJSON.h"
 #include "common/display.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_vfs.h"
 #include "esp_vfs_fat.h"
@@ -17,6 +18,27 @@
 #include "pax_gfx.h"
 #include "pax_types.h"
 #include "sys/unistd.h"
+
+// The list of apps can hold hundreds of apps: their data goes into PSRAM (malloc() puts small blocks into internal RAM,
+// which the WiFi and other drivers need), or internal RAM if there is no PSRAM
+static void* meta_malloc(size_t size) {
+    void* memory = heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
+    return memory != NULL ? memory : malloc(size);
+}
+
+static void* meta_calloc(size_t count, size_t size) {
+    void* memory = heap_caps_calloc(count, size, MALLOC_CAP_SPIRAM);
+    return memory != NULL ? memory : calloc(count, size);
+}
+
+static char* meta_strdup(char const* text) {
+    size_t length = strlen(text) + 1;
+    char*  copy   = meta_malloc(length);
+    if (copy != NULL) {
+        memcpy(copy, text, length);
+    }
+    return copy;
+}
 
 static const char* TAG = "App metadata";
 
@@ -98,7 +120,7 @@ bool get_executable_revision(const char* path, const char* slug, uint32_t* out_r
                         if (exec_name_obj != NULL && cJSON_IsString(exec_name_obj)) {
                             size_t length = snprintf(NULL, 0, "%s/%s/%s", path, slug, exec_name_obj->valuestring);
                             if (length > 0) {
-                                *out_executable = malloc(length + 1);
+                                *out_executable = meta_malloc(length + 1);
                                 if (*out_executable) {
                                     snprintf(*out_executable, length + 1, "%s/%s/%s", path, slug,
                                              exec_name_obj->valuestring);
@@ -145,12 +167,12 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
 
     cJSON* name_obj = cJSON_GetObjectItem(root, "name");
     if (name_obj && (name_obj->valuestring != NULL)) {
-        app->name = strdup(name_obj->valuestring);
+        app->name = meta_strdup(name_obj->valuestring);
     }
 
     cJSON* description_obj = cJSON_GetObjectItem(root, "description");
     if (description_obj && (description_obj->valuestring != NULL)) {
-        app->description = strdup(description_obj->valuestring);
+        app->description = meta_strdup(description_obj->valuestring);
     }
 
     cJSON* categories_obj = cJSON_GetObjectItem(root, "categories");
@@ -166,16 +188,16 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
                 ESP_LOGW(TAG, "Category %d is not a string for app %s", index, slug);
                 continue;
             }
-            app->categories[index] = strdup(entry_obj->valuestring);
+            app->categories[index] = meta_strdup(entry_obj->valuestring);
         }
     }
 
     cJSON* version_obj = cJSON_GetObjectItem(root, "version");
     if (version_obj && cJSON_IsString(version_obj)) {
-        app->version = strdup(version_obj->valuestring);
+        app->version = meta_strdup(version_obj->valuestring);
     } else if (version_obj && cJSON_IsNumber(version_obj)) {
         size_t length = snprintf(NULL, 0, "%d", version_obj->valueint);
-        app->version  = malloc(length + 1);
+        app->version  = meta_malloc(length + 1);
         if (app->version != NULL) {
             snprintf(app->version, length + 1, "%d", version_obj->valueint);
         }
@@ -187,7 +209,7 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
         if (icon32_obj && cJSON_IsString(icon32_obj)) {
             snprintf(path_buffer, sizeof(path_buffer), "%s/%s/%s", path, slug, icon32_obj->valuestring);
             FILE* icon_fd = fastopen(path_buffer, "rb");
-            app->icon     = calloc(1, sizeof(pax_buf_t));
+            app->icon     = meta_calloc(1, sizeof(pax_buf_t));
             if (app->icon != NULL && icon_fd != NULL) {
                 if (!display_image_decode_png_fd(app->icon, icon_fd)) {
                     free(app->icon);
@@ -207,17 +229,17 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
 
     cJSON* author_obj = cJSON_GetObjectItem(root, "author");
     if (author_obj && (author_obj->valuestring != NULL)) {
-        app->author = strdup(author_obj->valuestring);
+        app->author = meta_strdup(author_obj->valuestring);
     }
 
     cJSON* license_type_obj = cJSON_GetObjectItem(root, "license_type");
     if (license_type_obj && (license_type_obj->valuestring != NULL)) {
-        app->license_type = strdup(license_type_obj->valuestring);
+        app->license_type = meta_strdup(license_type_obj->valuestring);
     }
 
     cJSON* license_file_obj = cJSON_GetObjectItem(root, "license_file");
     if (license_file_obj && (license_file_obj->valuestring != NULL)) {
-        app->license_file = strdup(license_file_obj->valuestring);
+        app->license_file = meta_strdup(license_file_obj->valuestring);
     }
 
     cJSON* repository_obj = cJSON_GetObjectItem(root, "repository");
@@ -225,7 +247,7 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
         repository_obj = cJSON_GetObjectItem(root, "repository_url");  // As the app repository names it
     }
     if (repository_obj && (repository_obj->valuestring != NULL)) {
-        app->repository = strdup(repository_obj->valuestring);
+        app->repository = meta_strdup(repository_obj->valuestring);
     }
 
     char device_name[32] = {0};
@@ -282,13 +304,13 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
 
             cJSON* filename_obj = cJSON_GetObjectItem(matched_executable, "executable");
             if (filename_obj && (filename_obj->valuestring != NULL)) {
-                app->executable_filename = strdup(filename_obj->valuestring);
+                app->executable_filename = meta_strdup(filename_obj->valuestring);
 
                 if (app->executable_type == EXECUTABLE_TYPE_APPFS) {
                     // Check for executable binary in install directory
                     size_t length = snprintf(NULL, 0, "%s/%s/%s", path, slug, app->executable_filename);
                     if (length > 0) {
-                        char* fs_path = malloc(length + 1);
+                        char* fs_path = meta_malloc(length + 1);
                         if (fs_path) {
                             snprintf(fs_path, length + 1, "%s/%s/%s", path, slug, app->executable_filename);
                             struct stat fs_stat;
@@ -308,7 +330,7 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
 
             cJSON* interpreter_obj = cJSON_GetObjectItem(matched_executable, "interpreter");
             if (interpreter_obj && (interpreter_obj->valuestring != NULL)) {
-                app->executable_interpreter_slug = strdup(interpreter_obj->valuestring);
+                app->executable_interpreter_slug = meta_strdup(interpreter_obj->valuestring);
             }
         } else {
             ESP_LOGW(TAG, "No type found for executable in app %s", slug);
@@ -320,19 +342,19 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
 }
 
 app_t* create_app(const char* path, const char* slug) {
-    app_t* app = calloc(1, sizeof(app_t));
+    app_t* app = meta_calloc(1, sizeof(app_t));
     if (app == NULL) {
         ESP_LOGE(TAG, "Failed to allocate app_t for app %s", slug);
         return NULL;
     }
-    app->path = strdup(path);
-    app->slug = strdup(slug);
+    app->path = meta_strdup(path);
+    app->slug = meta_strdup(slug);
 
     parse_app_metadata(app, path, slug);
 
     if (app->icon == NULL) {
         ESP_LOGE(TAG, "No icon found for app %s, using default icon", slug);
-        app->icon = calloc(1, sizeof(pax_buf_t));
+        app->icon = meta_calloc(1, sizeof(pax_buf_t));
         if (app->icon != NULL) {
             display_image_init(app->icon, 32, 32);
             pax_draw_image(app->icon, get_icon(ICON_HELP), 0, 0);
@@ -448,13 +470,13 @@ size_t create_list_of_apps_from_other_appfs_entries(app_t** out_list, size_t lis
             }
 
             if (!already_in_list) {
-                app_t* app = calloc(1, sizeof(app_t));
+                app_t* app = meta_calloc(1, sizeof(app_t));
                 if (app != NULL) {
-                    app->slug                = strdup(slug);
-                    app->name                = (strcmp(name, "main.bin") == 0) ? strdup(slug) : strdup(name);
-                    app->path                = strdup("");
-                    app->version             = strdup("Unknown");
-                    app->icon                = calloc(1, sizeof(pax_buf_t));
+                    app->slug                = meta_strdup(slug);
+                    app->name                = (strcmp(name, "main.bin") == 0) ? meta_strdup(slug) : meta_strdup(name);
+                    app->path                = meta_strdup("");
+                    app->version             = meta_strdup("Unknown");
+                    app->icon                = meta_calloc(1, sizeof(pax_buf_t));
                     app->executable_type     = EXECUTABLE_TYPE_APPFS;
                     app->executable_revision = version;
                     if (app->icon != NULL) {
