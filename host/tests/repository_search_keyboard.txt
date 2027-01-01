@@ -1,5 +1,5 @@
 # Searching the repository (keyboard): typing on the categories screen searches all projects, names first and then
-# projects whose description matches, Backspace and Esc
+# projects whose description matches, names with the letters in order only when nothing else matches, Backspace and Esc
 devices tanmatsu hackaday2025
 apps on
 network on
@@ -13,6 +13,9 @@ type the
 shot description
 key down
 shot description_second
+key esc
+type bky
+shot loose
 key esc
 shot cleared
 type zzz

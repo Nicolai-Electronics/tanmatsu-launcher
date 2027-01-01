@@ -68,6 +68,7 @@ static char search_query[LIST_SEARCH_SIZE] = "";
 static int  view_total                     = 0;
 
 #define DESCRIPTION_TIER 4  // Only the description matches
+#define LOOSE_TIER       5  // Only the name's letters in order (list_search_match() LIST_SEARCH_LOOSE)
 
 #ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
 typedef enum {
@@ -266,6 +267,40 @@ static int compare_projects_by_name(const void* a, const void* b) {
     return strcasecmp(ea->name, eb->name);
 }
 
+// Install status cache: per JSON array entry, filled as collect_projects() reads it, so a search (which builds the list
+// again on every key) doesn't read the file systems again. Cleared on every pass of the list screen, after an action.
+static install_status_t*    status_cache        = NULL;
+static app_mgmt_location_t* location_cache      = NULL;
+static bool*                status_cache_valid  = NULL;
+static int                  status_cache_size   = 0;
+static bool                 status_cache_plugins = false;
+
+static void status_cache_clear(void) {
+    free(status_cache);
+    free(location_cache);
+    free(status_cache_valid);
+    status_cache       = NULL;
+    location_cache     = NULL;
+    status_cache_valid = NULL;
+    status_cache_size  = 0;
+}
+
+static void status_cache_prepare(int size, bool plugins) {
+    if (status_cache != NULL && status_cache_size == size && status_cache_plugins == plugins) {
+        return;
+    }
+    status_cache_clear();
+    status_cache       = calloc(size > 0 ? size : 1, sizeof(install_status_t));
+    location_cache     = calloc(size > 0 ? size : 1, sizeof(app_mgmt_location_t));
+    status_cache_valid = calloc(size > 0 ? size : 1, sizeof(bool));
+    if (status_cache == NULL || location_cache == NULL || status_cache_valid == NULL) {
+        status_cache_clear();  // Works without, only slower
+        return;
+    }
+    status_cache_size    = size;
+    status_cache_plugins = plugins;
+}
+
 // Icon cache: one pax_buf_t* per JSON array entry, populated once after loading projects.
 static pax_buf_t** icon_cache      = NULL;
 static int         icon_cache_size = 0;
@@ -289,6 +324,7 @@ static void free_repository_menu_state(void) {
     free_repository_data_json(&projects);
     free_project_info();
     free_icon_cache();
+    status_cache_clear();
 }
 
 static pax_buf_t* decode_png_icon(const uint8_t* png_data, size_t png_size) {
@@ -465,8 +501,10 @@ static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_pl
         return NULL;
     }
 
-    int i   = 0;
-    int idx = 0;
+    int  i          = 0;
+    int  idx        = 0;
+    bool any_update = false;
+    status_cache_prepare(cJSON_GetArraySize(json_projects), want_plugins);
     cJSON_ArrayForEach(entry_obj, json_projects) {
         cJSON* slug_obj = cJSON_GetObjectItem(entry_obj, "slug");
         if (slug_obj == NULL) {
@@ -497,31 +535,48 @@ static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_pl
         sorted[i].icon  = NULL;
         sorted[i].tier  = 0;
         sorted[i].marks = 0;
+        // Check install status by comparing version strings (once per pass: it reads the file systems)
+        if (idx < status_cache_size && status_cache_valid[idx]) {
+            sorted[i].status           = status_cache[idx];
+            sorted[i].install_location = location_cache[idx];
+        } else {
+            sorted[i].install_location = want_plugins ? APP_MGMT_LOCATION_INTERNAL_PLUGINS : APP_MGMT_LOCATION_INTERNAL;
+            cJSON*      version_obj    = cJSON_GetObjectItem(project_obj, "version");
+            char        repo_version_buf[32] = {0};
+            const char* repo_version         = NULL;
+            if (version_obj != NULL && cJSON_IsString(version_obj)) {
+                repo_version = version_obj->valuestring;
+            } else if (version_obj != NULL && cJSON_IsNumber(version_obj)) {
+                snprintf(repo_version_buf, sizeof(repo_version_buf), "%d", version_obj->valueint);
+                repo_version = repo_version_buf;
+            }
+            sorted[i].status =
+                check_install_status(slug_obj->valuestring, repo_version, &sorted[i].install_location, want_plugins);
+            if (idx < status_cache_size) {
+                status_cache[idx]       = sorted[i].status;
+                location_cache[idx]     = sorted[i].install_location;
+                status_cache_valid[idx] = true;
+            }
+        }
+        if (sorted[i].status == INSTALL_STATUS_UPDATE_AVAILABLE) {
+            any_update = true;  // Of the whole view, not only what the search finds
+        }
         if (query != NULL && query[0] != '\0') {
             sorted[i].tier = list_search_match(name_obj->valuestring, query, &sorted[i].marks);
-            if (sorted[i].tier < 0) {
+            if (sorted[i].tier < 0 || sorted[i].tier == LIST_SEARCH_LOOSE) {
                 cJSON* description_obj = cJSON_GetObjectItem(project_obj, "description");
-                if (!cJSON_IsString(description_obj) || !list_search_in_text(description_obj->valuestring, query)) {
+                if (cJSON_IsString(description_obj) && list_search_in_text(description_obj->valuestring, query)) {
+                    sorted[i].tier  = DESCRIPTION_TIER;
+                    sorted[i].marks = 0;
+                } else if (sorted[i].tier == LIST_SEARCH_LOOSE) {
+                    sorted[i].tier = LOOSE_TIER;
+                } else {
                     idx++;
                     continue;
                 }
-                sorted[i].tier = DESCRIPTION_TIER;
             }
         }
 
-        // Check install status by comparing version strings
-        sorted[i].install_location = want_plugins ? APP_MGMT_LOCATION_INTERNAL_PLUGINS : APP_MGMT_LOCATION_INTERNAL;
-        cJSON*      version_obj    = cJSON_GetObjectItem(project_obj, "version");
-        char        repo_version_buf[32] = {0};
-        const char* repo_version         = NULL;
-        if (version_obj != NULL && cJSON_IsString(version_obj)) {
-            repo_version = version_obj->valuestring;
-        } else if (version_obj != NULL && cJSON_IsNumber(version_obj)) {
-            snprintf(repo_version_buf, sizeof(repo_version_buf), "%d", version_obj->valueint);
-            repo_version = repo_version_buf;
-        }
-        sorted[i].status =
-            check_install_status(slug_obj->valuestring, repo_version, &sorted[i].install_location, want_plugins);
 
         // Look up icon from the pre-populated cache (indexed by JSON array position)
         sorted[i].icon = (idx < icon_cache_size) ? icon_cache[idx] : NULL;
@@ -531,11 +586,17 @@ static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_pl
     }
 
     qsort(sorted, i, sizeof(project_sort_entry_t), compare_projects_by_name);
+    if (i > 0 && sorted[0].tier < LOOSE_TIER) {
+        while (i > 0 && sorted[i - 1].tier == LOOSE_TIER) {
+            i--;  // Letters in order only count when nothing matches better
+        }
+    }
     view_total = total;
 
     // Save status info in parallel arrays (indexed by list position after sort)
     if (i == 0) {
         free(sorted);
+        has_updates = any_update;
         return NULL;  // Nothing matches the search
     }
     project_statuses  = malloc(sizeof(install_status_t) * i);
@@ -547,15 +608,12 @@ static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_pl
         return NULL;
     }
     project_count = i;
-    has_updates   = false;
+    has_updates   = any_update;
 
     for (int j = 0; j < i; j++) {
         project_statuses[j]  = sorted[j].status;
         project_locations[j] = sorted[j].install_location;
         project_indices[j]   = sorted[j].index;
-        if (sorted[j].status == INSTALL_STATUS_UPDATE_AVAILABLE) {
-            has_updates = true;
-        }
     }
     return sorted;
 }
@@ -1163,6 +1221,7 @@ void menu_repository_client(char* category, char const* query) {
     size_t position = 0;
     while (true) {
         // Read the install status again on every pass: an action may have changed it
+        status_cache_clear();
         pgui_elem_t* list = create_project_list(projects.json);
         if (list == NULL) {
             break;

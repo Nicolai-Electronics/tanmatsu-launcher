@@ -13,8 +13,11 @@
 
 // How well a name matches what was typed, ignoring case, spaces and punctuation: 0 the name begins with it, 1 a word in
 // the name begins with it, 2 the name contains it, 3 the name has its letters in that order, -1 no match. marks gets the
-// bytes of the name that matched (bit n: byte n).
+// bytes of the name that matched (bit n: byte n). Show tier LIST_SEARCH_LOOSE matches only when nothing else matches:
+// with many names, letters in order match too much ("keen": "QuaKE III arENa").
 int list_search_match(char const* name, char const* query, uint64_t* marks);
+
+#define LIST_SEARCH_LOOSE 3
 
 // Whether a longer text (a description) contains what was typed, ignoring case, spaces and punctuation
 bool list_search_in_text(char const* text, char const* query);

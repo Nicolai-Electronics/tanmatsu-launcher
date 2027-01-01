@@ -349,6 +349,11 @@ static pgui_elem_t* create_filtered_list(apps_screen_t* state) {
         }
     }
     qsort(matches, count, sizeof(app_match_t), compare_matches);
+    if (count > 0 && matches[0].tier < LIST_SEARCH_LOOSE) {
+        while (count > 0 && matches[count - 1].tier >= LIST_SEARCH_LOOSE) {
+            count--;  // Letters in order only count when nothing matches better
+        }
+    }
     for (size_t i = 0; i < count; i++) {
         pgui_elem_t* item = gui_list_item_new(matches[i].app->name, matches[i].app->icon);
         if (item != NULL) {
