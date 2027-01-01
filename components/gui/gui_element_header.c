@@ -1,4 +1,5 @@
 #include "gui_element_header.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,10 +25,19 @@ void gui_header_draw(pax_buf_t* pax_buffer, gui_theme_t* theme, gui_element_icon
         x += gui_icontext_draw(pax_buffer, style, x, 0, &left[i], style->horizontal_padding, box_height);
     }
 
-    x = buffer_width - style->horizontal_margin;
+    // Text without an icon (the clock, AppFS) is kept apart from its neighbours, which may end in text themselves
+    int gap = style->text_height / 2;
+    x       = buffer_width - style->horizontal_margin;
     for (size_t i = 0; i < right_count; i++) {
+        bool text_only = right[i].icon == NULL && right[i].text != NULL && right[i].text[0] != '\0';
+        if (text_only && i > 0) {
+            x -= gap;
+        }
         x -= gui_icontext_width(style, buffer_width, 0, &right[i], style->horizontal_padding);
         gui_icontext_draw(pax_buffer, style, x - style->horizontal_padding, 0, &right[i], style->horizontal_padding,
                           box_height);
+        if (text_only) {
+            x -= gap;
+        }
     }
 }
