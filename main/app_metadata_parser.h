@@ -53,5 +53,10 @@ size_t create_list_of_apps_from_directory(app_t** out_list, size_t list_size, co
                                           size_t full_list_size);
 size_t create_list_of_apps_from_other_appfs_entries(app_t** out_list, size_t list_size, app_t** full_list,
                                                     size_t full_list_size);
+// All apps, from a copy kept since the last call when nothing changed (see app_list_invalidate()). The caller frees them
+// with free_list_of_apps().
 size_t create_list_of_apps(app_t** out_list, size_t list_size);
+// Something may have changed the apps on the file systems or in AppFS: the next create_list_of_apps() reads them again.
+// Safe to call from any task.
+void   app_list_invalidate(void);
 void   free_list_of_apps(app_t** out_list, size_t list_size);

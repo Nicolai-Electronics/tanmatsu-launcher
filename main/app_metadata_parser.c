@@ -215,6 +215,8 @@ static void parse_app_metadata(app_t* app, const char* path, const char* slug) {
                     free(app->icon);
                     app->icon = NULL;
                     ESP_LOGE(TAG, "Failed to decode icon for app %s", slug);
+                } else {
+                    display_image_move_to_spiram(app->icon);  // 4 KB each would go into internal RAM
                 }
             } else {
                 ESP_LOGE(TAG, "Failed to open icon file for app %s", slug);
@@ -354,6 +356,7 @@ app_t* create_app(const char* path, const char* slug) {
         app->icon = meta_calloc(1, sizeof(pax_buf_t));
         if (app->icon != NULL) {
             display_image_init(app->icon, 32, 32);
+            display_image_move_to_spiram(app->icon);
             pax_draw_image(app->icon, get_icon(ICON_HELP), 0, 0);
         }
     }
@@ -478,6 +481,7 @@ size_t create_list_of_apps_from_other_appfs_entries(app_t** out_list, size_t lis
                     app->executable_revision = version;
                     if (app->icon != NULL) {
                         display_image_init(app->icon, 32, 32);
+                        display_image_move_to_spiram(app->icon);
                         pax_draw_image(app->icon, get_icon(ICON_APP), 0, 0);
                     }
                     app->executable_appfs_fd = appfs_fd;
@@ -493,12 +497,150 @@ size_t create_list_of_apps_from_other_appfs_entries(app_t** out_list, size_t lis
     return count;
 }
 
-size_t create_list_of_apps(app_t** out_list, size_t list_size) {
+// ---- The list of apps, kept between calls: reading the metadata and icons of a few hundred apps takes seconds, while
+// the Apps menu and the home screen (favorites) ask for the list every time they open.
+
+static volatile uint32_t list_generation = 1;  // Raised by app_list_invalidate()
+static app_t**           list_cache      = NULL;
+static size_t            list_cache_count;
+static uint32_t          list_cache_generation;
+static uint32_t          list_cache_signature;
+
+void app_list_invalidate(void) {
+    list_generation++;
+}
+
+static uint32_t hash_text(uint32_t hash, char const* text) {
+    for (; text != NULL && *text != '\0'; text++) {
+        hash = (hash ^ (unsigned char)*text) * 16777619u;  // FNV-1a
+    }
+    return (hash ^ 0xFF) * 16777619u;  // Separator
+}
+
+// Which apps there are: the folder names in the app directories and the AppFS entries (name, version, size). Cheap
+// compared to reading the apps, and it notices an SD card with other apps.
+static uint32_t list_signature(void) {
+    uint32_t    hash    = 2166136261u;
+    char const* paths[] = {"/int/apps", "/sd/apps"};
+    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        hash     = hash_text(hash, paths[i]);
+        DIR* dir = opendir(paths[i]);
+        if (dir == NULL) {
+            continue;
+        }
+        struct dirent* entry;
+        while ((entry = readdir(dir)) != NULL) {
+            if (entry->d_type == DT_DIR) {
+                hash = hash_text(hash, entry->d_name);
+            }
+        }
+        closedir(dir);
+    }
+    for (appfs_handle_t fd = appfsNextEntry(APPFS_INVALID_FD); fd != APPFS_INVALID_FD; fd = appfsNextEntry(fd)) {
+        char const* slug    = NULL;
+        uint16_t    version = 0;
+        int         size    = 0;
+        appfsEntryInfoExt(fd, &slug, NULL, &version, &size);
+        char numbers[32];
+        snprintf(numbers, sizeof(numbers), "%u/%d/%d", version, size, (int)fd);
+        hash = hash_text(hash_text(hash, slug), numbers);
+    }
+    return hash;
+}
+
+static char* copy_text(char const* text) {
+    return text != NULL ? meta_strdup(text) : NULL;
+}
+
+static pax_buf_t* copy_icon(pax_buf_t* icon) {
+    if (icon == NULL) {
+        return NULL;
+    }
+    pax_buf_t* copy   = meta_calloc(1, sizeof(pax_buf_t));
+    int        width  = pax_buf_get_width_raw(icon);
+    int        height = pax_buf_get_height_raw(icon);
+    if (copy == NULL || !display_image_init(copy, width, height)) {
+        free(copy);
+        return NULL;
+    }
+    display_image_move_to_spiram(copy);
+    memcpy(pax_buf_get_pixels_rw(copy), pax_buf_get_pixels(icon),
+           pax_buf_calc_size_dynamic(width, height, pax_buf_get_type(icon)));
+    return copy;
+}
+
+// A copy with its own memory, for the caller to change and free
+static app_t* copy_app(app_t const* app) {
+    app_t* copy = meta_calloc(1, sizeof(app_t));
+    if (copy == NULL) {
+        return NULL;
+    }
+    *copy                             = *app;
+    copy->path                        = copy_text(app->path);
+    copy->slug                        = copy_text(app->slug);
+    copy->name                        = copy_text(app->name);
+    copy->description                 = copy_text(app->description);
+    copy->version                     = copy_text(app->version);
+    copy->author                      = copy_text(app->author);
+    copy->license_type                = copy_text(app->license_type);
+    copy->license_file                = copy_text(app->license_file);
+    copy->repository                  = copy_text(app->repository);
+    copy->executable_filename         = copy_text(app->executable_filename);
+    copy->executable_interpreter_slug = copy_text(app->executable_interpreter_slug);
+    copy->executable_on_fs_filename   = copy_text(app->executable_on_fs_filename);
+    for (int i = 0; i < APP_MAX_NUM_CATEGORIES; i++) {
+        copy->categories[i] = copy_text(app->categories[i]);
+    }
+    copy->icon      = copy_icon(app->icon);
+    copy->favorite  = false;
+    copy->autostart = false;
+    return copy;
+}
+
+static void list_cache_free(void) {
+    if (list_cache != NULL) {
+        free_list_of_apps(list_cache, list_cache_count);
+        free(list_cache);
+    }
+    list_cache       = NULL;
+    list_cache_count = 0;
+}
+
+// Reads all apps from the file systems and AppFS
+static size_t read_list_of_apps(app_t** out_list, size_t list_size) {
     size_t count = 0;
 
     count += create_list_of_apps_from_directory(&out_list[count], list_size - count, "/int/apps", out_list, list_size);
     count += create_list_of_apps_from_directory(&out_list[count], list_size - count, "/sd/apps", out_list, list_size);
     count += create_list_of_apps_from_other_appfs_entries(&out_list[count], list_size - count, out_list, list_size);
+    return count;
+}
+
+size_t create_list_of_apps(app_t** out_list, size_t list_size) {
+    uint32_t generation = list_generation;
+    uint32_t signature  = list_signature();
+    size_t   count      = 0;
+    if (list_cache != NULL && list_cache_generation == generation && list_cache_signature == signature &&
+        list_cache_count <= list_size) {
+        for (size_t i = 0; i < list_cache_count; i++) {
+            app_t* app = copy_app(list_cache[i]);
+            if (app != NULL) {
+                out_list[count++] = app;
+            }
+        }
+    } else {
+        count = read_list_of_apps(out_list, list_size);
+        list_cache_free();
+        list_cache = meta_calloc(count > 0 ? count : 1, sizeof(app_t*));
+        if (list_cache != NULL) {
+            for (size_t i = 0; i < count; i++) {
+                list_cache[i] = copy_app(out_list[i]);
+            }
+            list_cache_count      = count;
+            list_cache_generation = generation;
+            list_cache_signature  = signature;
+        }
+    }
 
     for (size_t position = 0; position < count; position++) {
         if (app_favorite_get(out_list[position]->slug)) {
