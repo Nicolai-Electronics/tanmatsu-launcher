@@ -332,18 +332,12 @@ static app_menu_footer_type_t footer_type_for(app_t* app) {
 static void build_footer(apps_screen_t* state, int slot, app_t* app) {
     app_menu_footer_type_t footer_type = footer_type_for(app);
 
-    size_t free_kb  = appfsGetFreeMem() / 1024;
-    size_t total_kb = appfsGetTotalMem() / 1024;
-    size_t used     = total_kb == 0 ? 100 : (100 - (free_kb * 100 / total_kb));
-    char*  right    = state->footer_right_text[slot];
-    if (footer_type == APP_MENU_FOOTER_TYPE_UNAVAILABLE) {
-        snprintf(right, sizeof(state->footer_right_text[slot]), "AppFS: %u%%", used);
-    } else {
-        snprintf(right, sizeof(state->footer_right_text[slot]), "AppFS: %u%% | %s", used, "⏎ Start app");
-    }
+    // How full AppFS is shows in the header
+    char* right = state->footer_right_text[slot];
+    snprintf(right, sizeof(state->footer_right_text[slot]), "%s",
+             footer_type == APP_MENU_FOOTER_TYPE_UNAVAILABLE ? "" : "⏎ Start app");
     // Next to all F-keys there is no room for it on small displays
-    char* shown                  = footer_type == APP_MENU_FOOTER_TYPE_UNAVAILABLE ? right : FOOTER_TEXT(right, "");
-    state->footer_right[slot][0] = (gui_element_icontext_t){NULL, shown};
+    state->footer_right[slot][0] = (gui_element_icontext_t){NULL, FOOTER_TEXT(right, "")};
 
     gui_element_icontext_t* left = state->footer_left[slot];
     left[0]                      = (gui_element_icontext_t)FOOTER_ESC_ITEM;
@@ -595,6 +589,7 @@ void menu_apps(void) {
     static gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Start"}};
 #endif
 
+    statusbar_show_appfs(true);
     size_t saved_position = 0;
     int    result         = APPS_RESULT_RELOAD;
     while (result == APPS_RESULT_RELOAD) {
@@ -605,6 +600,7 @@ void menu_apps(void) {
         pgui_elem_t* list = create_list(apps, number_of_apps);
         if (list == NULL) {
             free_list_of_apps(apps, MAX_NUM_APPS);
+            statusbar_show_appfs(false);
             return;
         }
         size_t count = 0;
@@ -645,6 +641,7 @@ void menu_apps(void) {
         pgui_delete_recursive(list);
         free_list_of_apps(apps, MAX_NUM_APPS);
     }
+    statusbar_show_appfs(false);
 }
 
 size_t menu_apps_get_favorites(app_t** out_list, size_t list_size) {

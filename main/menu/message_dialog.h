@@ -17,6 +17,8 @@ void render_base_screen_statusbar(pax_buf_t* buffer, gui_theme_t* theme, bool ba
                                   gui_element_icontext_t* footer_left, size_t footer_left_count,
                                   gui_element_icontext_t* footer_right, size_t footer_right_count);
 
+// Show how full AppFS is in the header (on screens that install or start apps)
+void statusbar_show_appfs(bool show);
 void message_dialog(pax_buf_t* icon, const char* title, const char* message, const char* action_text);
 void busy_dialog(pax_buf_t* icon, const char* title, const char* message, bool header);
 void progress_dialog(pax_buf_t* icon, const char* title, const char* message, uint8_t progress, bool header);
