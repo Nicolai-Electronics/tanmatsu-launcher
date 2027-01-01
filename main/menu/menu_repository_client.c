@@ -865,7 +865,7 @@ static void draw_panel(gui_screen_t* screen, pax_buf_t* buffer, int pos) {
     pax_col_t fg     = theme->palette.color_foreground;
     pax_col_t dim    = pax_col_lerp(150, theme->palette.color_background, fg);
     pax_col_t accent = theme->palette.color_highlight_primary;
-    float     size   = theme->menu.text_height;
+    float     size   = theme->menu.text_height;  // The font's own size everywhere: scaled bitmap fonts blur
     float     pad    = 12;
     pax_simple_rect(buffer, theme->palette.color_background, x0, y0, x1 - x0, y1 - y0);  // Text reads better on a plain area
     pax_outline_rect(buffer, dim, x0, y0, x1 - x0 - 1, y1 - y0 - 1);
@@ -879,7 +879,7 @@ static void draw_panel(gui_screen_t* screen, pax_buf_t* buffer, int pos) {
     }
     char const* name = json_string(project, "name");
     float text_width = x1 - pad - tx;
-    draw_fitted(buffer, fg, theme->menu.text_font, size * 1.3f, tx, y0 + pad, text_width, name ? name : "");
+    draw_fitted(buffer, fg, theme->menu.text_font, size, tx, y0 + pad, text_width, name ? name : "");
 
     char        meta[128];
     char const* version  = json_string(project, "version");
@@ -896,7 +896,7 @@ static void draw_panel(gui_screen_t* screen, pax_buf_t* buffer, int pos) {
     }
     snprintf(meta, sizeof(meta), "%s%s%s%s%s", version ? version : "", version && author ? "  ·  " : "",
              author ? author : "", category_label[0] && (version || author) ? "  ·  " : "", category_label);
-    draw_fitted(buffer, dim, theme->menu.text_font, size * 0.85f, tx, y0 + pad + size * 1.5f, text_width, meta);
+    draw_fitted(buffer, dim, theme->menu.text_font, size, tx, y0 + pad + size * 1.4f, text_width, meta);
 
     char const* status = NULL;
     bool        on_sd  = project_locations[pos] == APP_MGMT_LOCATION_SD || project_locations[pos] == APP_MGMT_LOCATION_SD_PLUGINS;
@@ -906,14 +906,14 @@ static void draw_panel(gui_screen_t* screen, pax_buf_t* buffer, int pos) {
         status = on_sd ? "Installed (SD card)" : "Installed";
     }
     if (status != NULL) {
-        pax_draw_text(buffer, accent, theme->menu.text_font, size * 0.85f, tx, y0 + pad + size * 2.6f, status);
+        pax_draw_text(buffer, accent, theme->menu.text_font, size, tx, y0 + pad + size * 2.8f, status);
     }
 
     float       top    = y0 + pad + (icon != NULL ? 64 : size * 3.6f) + pad;
     float       bottom = y1 - pad - size;
     char const* description = json_string(project, "description");
     if (description != NULL) {
-        gui_draw_text_wrapped(buffer, fg, theme->menu.text_font, size * 0.9f, size * 1.15f,
+        gui_draw_text_wrapped(buffer, fg, theme->menu.text_font, size, size * 1.25f,
                               (pax_vec2_t){x0 + pad, top, x1 - pad, bottom - 4}, description);
     }
     char        footer[160];
@@ -921,7 +921,7 @@ static void draw_panel(gui_screen_t* screen, pax_buf_t* buffer, int pos) {
     char const* url     = json_string(project, "repository_url");
     if (url != NULL && strncmp(url, "https://", 8) == 0) url += 8;
     snprintf(footer, sizeof(footer), "%s%s%s", license ? license : "", license && url ? "  ·  " : "", url ? url : "");
-    draw_fitted(buffer, dim, theme->menu.text_font, size * 0.8f, x0 + pad, bottom, x1 - x0 - 2 * pad, footer);
+    draw_fitted(buffer, dim, theme->menu.text_font, size, x0 + pad, bottom, x1 - x0 - 2 * pad, footer);
 }
 
 // ---- Search
