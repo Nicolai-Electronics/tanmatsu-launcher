@@ -73,6 +73,7 @@ typedef struct {
     uint8_t                 background_pattern;  // GUI_BACKGROUND_*
 } gui_theme_t;
 
-#define GUI_BACKGROUND_PLAIN    0
-#define GUI_BACKGROUND_HEXAGONS 1
-#define GUI_BACKGROUND_COUNT    2
+#define GUI_BACKGROUND_PLAIN     0
+#define GUI_BACKGROUND_HEXAGONS  1
+#define GUI_BACKGROUND_CYBERDECK 2
+#define GUI_BACKGROUND_COUNT     3
