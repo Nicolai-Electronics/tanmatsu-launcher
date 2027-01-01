@@ -920,8 +920,12 @@ void menu_apps(void) {
     int           result         = APPS_RESULT_RELOAD;
     apps_filter_t filter         = {0};
     while (result == APPS_RESULT_RELOAD) {
-        app_t* apps[MAX_NUM_APPS] = {0};
-        size_t number_of_apps     = create_list_of_apps(apps, MAX_NUM_APPS);
+        app_t** apps = calloc(MAX_NUM_APPS, sizeof(app_t*));
+        if (apps == NULL) {
+            statusbar_show_appfs(false);
+            return;
+        }
+        size_t number_of_apps = create_list_of_apps(apps, MAX_NUM_APPS);
         qsort(apps, number_of_apps, sizeof(app_t*), compare_apps_by_name);
 
         apps_screen_t state = {
@@ -933,6 +937,7 @@ void menu_apps(void) {
         pgui_elem_t* list = create_filtered_list(&state);
         if (list == NULL) {
             free_list_of_apps(apps, MAX_NUM_APPS);
+            free(apps);
             statusbar_show_appfs(false);
             return;
         }
@@ -973,6 +978,7 @@ void menu_apps(void) {
         saved_position = pgui_child_get(list, 0) != NULL ? (size_t)pgui_get_selection(list) : 0;
         pgui_delete_recursive(list);
         free_list_of_apps(apps, MAX_NUM_APPS);
+        free(apps);
     }
     statusbar_show_appfs(false);
 }

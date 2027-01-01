@@ -5,7 +5,7 @@
 #include "esp_err.h"
 #include "http_download.h"
 
-#define MAX_NUM_APPS 128
+#define MAX_NUM_APPS 512  // Apps in /int/apps, /sd/apps and AppFS together; lists of this size are on the heap
 
 typedef enum {
     APP_MGMT_LOCATION_INTERNAL = 0,
