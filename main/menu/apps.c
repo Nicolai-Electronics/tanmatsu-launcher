@@ -753,9 +753,9 @@ static void build_footer(apps_screen_t* state, int slot, app_t* app) {
     if (filter_active(state)) {
         left[0] = (gui_element_icontext_t){get_icon(ICON_ESC), "Clear"};
     }
-    // F6 (the purple diamond) picks a category; next to all six other keys only its icon fits, on small displays not even
-    // that
-    bool small_footer = FOOTER_TEXT(false, true);
+    // F6 (the purple diamond) picks a category; next to all six other keys only its icon fits, on small and narrow
+    // displays (the WHY2025 badge's 720 pixels) not even that
+    bool small_footer = FOOTER_TEXT(false, true) || pax_buf_get_width(display_get_buffer()) < 800;
     if (count < 6 || !small_footer) {
         left[count] = (gui_element_icontext_t){get_icon(ICON_F6), count >= 6 ? "" : FOOTER_TEXT("Category", "Cat.")};
         count++;
