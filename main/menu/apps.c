@@ -34,6 +34,7 @@
 #include "icons.h"
 #include "menu/app_inspect.h"
 #include "menu/menu_helpers.h"
+#include "menu/list_search.h"
 #include "menu/message_dialog.h"
 #include "menu/screen_run.h"
 #include "pax_gfx.h"
@@ -270,13 +271,12 @@ static esp_err_t load_app_to_appfs(app_t* app, const char* firmware_path, const 
 
 #define APPS_RESULT_RELOAD 1  // Leave the screen to read the list of apps again
 
-#define APPS_QUERY_SIZE     32  // What can be typed to search, with its terminator
 #define APPS_MAX_CATEGORIES 32
 
 // Typing filters the list on the apps' names; F6 (the purple diamond) picks a category. Both stay while the list is read
 // again (after a start, remove, ...) and are gone when the Apps menu is left.
 typedef struct {
-    char        query[APPS_QUERY_SIZE];  // As typed
+    char        query[LIST_SEARCH_SIZE];  // As typed
     char        category[48];            // "": all apps
 } apps_filter_t;
 
@@ -298,78 +298,6 @@ typedef struct {
 } apps_screen_t;
 
 // ---- Search and category filter
-
-static bool is_name_char(unsigned char c) {
-    return isalnum(c) || c >= 0x80;  // Letters and digits count, spaces and punctuation don't
-}
-
-// How well an app's name matches what was typed, ignoring case, spaces and punctuation: 0 the name begins with it,
-// 1 a word in the name begins with it, 2 the name contains it, 3 the name has its letters in that order, -1 no match.
-// marks gets the bytes of the name that matched (bit n: byte n).
-static int match_name(char const* name, char const* query, uint64_t* marks) {
-    char   wanted[APPS_QUERY_SIZE];
-    size_t wanted_length = 0;
-    for (char const* c = query; *c != '\0'; c++) {
-        if (is_name_char((unsigned char)*c)) {
-            wanted[wanted_length++] = (char)tolower((unsigned char)*c);
-        }
-    }
-    *marks = 0;
-    if (wanted_length == 0) {
-        return 0;
-    }
-
-    size_t position[128];  // Where each letter of the name is in the name
-    char   letters[128];   // The name's letters and digits, in lower case
-    size_t count = 0;
-    for (size_t i = 0; name[i] != '\0' && count < sizeof(letters); i++) {
-        unsigned char c = (unsigned char)name[i];
-        if (is_name_char(c)) {
-            position[count] = i;
-            letters[count]  = (char)tolower(c);
-            count++;
-        }
-    }
-
-    int    best    = -1;
-    size_t best_at = 0;
-    for (size_t at = 0; at + wanted_length <= count && best != 0; at++) {
-        if (memcmp(letters + at, wanted, wanted_length) != 0) {
-            continue;
-        }
-        size_t i          = position[at];
-        bool   word_start = i == 0 || !is_name_char((unsigned char)name[i - 1]) ||
-                          (isupper((unsigned char)name[i]) && islower((unsigned char)name[i - 1]));
-        int tier = at == 0 ? 0 : word_start ? 1 : 2;
-        if (best < 0 || tier < best) {
-            best    = tier;
-            best_at = at;
-        }
-    }
-    if (best >= 0) {
-        for (size_t k = 0; k < wanted_length; k++) {
-            if (position[best_at + k] < 64) {
-                *marks |= 1ULL << position[best_at + k];
-            }
-        }
-        return best;
-    }
-
-    size_t found = 0;
-    for (size_t at = 0; at < count && found < wanted_length; at++) {
-        if (letters[at] == wanted[found]) {
-            if (position[at] < 64) {
-                *marks |= 1ULL << position[at];
-            }
-            found++;
-        }
-    }
-    if (found == wanted_length) {
-        return 3;
-    }
-    *marks = 0;
-    return -1;
-}
 
 static bool app_in_category(app_t const* app, char const* category) {
     if (category == NULL) {
@@ -415,7 +343,7 @@ static pgui_elem_t* create_filtered_list(apps_screen_t* state) {
             continue;
         }
         uint64_t marks = 0;
-        int      tier  = match_name(app->name, state->filter->query, &marks);
+        int      tier  = list_search_match(app->name, state->filter->query, &marks);
         if (tier >= 0) {
             matches[count++] = (app_match_t){app, tier, marks};
         }
@@ -614,67 +542,25 @@ static bool pick_category(apps_screen_t* state) {
 
 // Letters, digits, spaces and punctuation typed in the list go into the search
 static bool search_type(apps_screen_t* state, bsp_input_event_t const* event) {
-    if (event->type != INPUT_EVENT_TYPE_KEYBOARD) {
-        return false;
-    }
-    char c = event->args_keyboard.ascii;
-    if (c <= 0x20 && state->filter->query[0] == '\0') {
-        return false;  // No search begins with a space
-    }
-    if (c < 0x20 || c > 0x7E ||
-        (event->args_keyboard.modifiers & (BSP_INPUT_MODIFIER_CTRL | BSP_INPUT_MODIFIER_ALT | BSP_INPUT_MODIFIER_FUNCTION))) {
-        return false;
-    }
-    size_t length = strlen(state->filter->query);
-    if (length + 1 >= APPS_QUERY_SIZE) {
-        return true;  // Full: the key is still the search's
-    }
-    state->filter->query[length]     = c;
-    state->filter->query[length + 1] = '\0';
-    return true;
+    return list_search_type(state->filter->query, sizeof(state->filter->query), event);
 }
 
 // The search bar: the category (if one is picked), what was typed with a cursor, and how many apps are shown
 static void draw_search_bar(apps_screen_t* state, pax_buf_t* buffer) {
-    gui_theme_t* theme  = get_theme();
-    float        x      = state->position.x0 + 1;
-    float        y      = state->position.y0;
-    float        width  = state->position.x1 - state->position.x0 - 2;
-    float        height = theme->menu.list_entry_height;
-    float        text_y = y + ((height - theme->menu.text_height) / 2) + 1;
-    gui_background_fill(buffer, theme, x, y, width, height);
-    if (state->filter->category[0] != '\0') {
-        char label[40];
-        category_label(state->filter->category, label, sizeof(label));
-        float chip = pax_text_size(theme->menu.text_font, theme->menu.text_height, label).x + 20;
-        pax_simple_rect(buffer, theme->palette.color_highlight_primary, x, y, chip, height);
-        pax_draw_text(buffer, theme->palette.color_background, theme->menu.text_font, theme->menu.text_height, x + 10,
-                      text_y, label);
-        x     += chip + 8;
-        width -= chip + 8;
+    char const* category = state->filter->category[0] != '\0' ? state->filter->category : NULL;
+    char        label[40] = "";
+    if (category != NULL) {
+        category_label(category, label, sizeof(label));
     }
-    pax_outline_rect(buffer, theme->palette.color_highlight_primary, x, y, width, height - 1);
-    float       tx     = x + 8;
-    char const* prompt = "Search: ";
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, theme->menu.text_height, tx, text_y,
-                  prompt);
-    tx += pax_text_size(theme->menu.text_font, theme->menu.text_height, prompt).x;
-    pax_draw_text(buffer, theme->palette.color_foreground, theme->menu.text_font, theme->menu.text_height, tx, text_y,
-                  state->filter->query);
-    tx += pax_text_size(theme->menu.text_font, theme->menu.text_height, state->filter->query).x;
-    pax_simple_rect(buffer, theme->palette.color_foreground, tx + 1, text_y, 2, theme->menu.text_height);
-    char   count[32];
     size_t all = 0;  // The apps in the category (or all apps)
     for (size_t i = 0; i < state->app_count; i++) {
         app_t* app = state->apps[i];
-        if (app != NULL && app->slug != NULL && app->name != NULL &&
-            app_in_category(app, state->filter->category[0] != '\0' ? state->filter->category : NULL)) {
+        if (app != NULL && app->slug != NULL && app->name != NULL && app_in_category(app, category)) {
             all++;
         }
     }
-    snprintf(count, sizeof(count), "%u of %u", (unsigned)state->shown, (unsigned)all);
-    pax_right_text(buffer, theme->palette.color_foreground, theme->menu.text_font, theme->menu.text_height,
-                   x + width - 8, text_y, count);
+    list_search_draw_bar(buffer, get_theme(), state->position.x0 + 1, state->position.y0,
+                         state->position.x1 - state->position.x0 - 2, label, state->filter->query, state->shown, all);
 }
 
 static app_t* selected_app(gui_screen_t* screen) {

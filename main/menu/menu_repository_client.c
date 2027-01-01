@@ -1,4 +1,5 @@
 #include "menu_repository_client.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,8 @@
 #include "http_download.h"
 #include "icons.h"
 #include "mbedtls/base64.h"
+#include "gui_background.h"
+#include "menu/list_search.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
 #include "menu/screen_run.h"
@@ -55,7 +58,16 @@ typedef struct {
     pax_buf_t*          icon;
     install_status_t    status;
     app_mgmt_location_t install_location;  // Where the app is installed (if applicable)
+    int                 tier;              // How well it matches the search (list_search_match(); 4: description)
+    uint64_t            marks;             // The bytes of the name that matched
 } project_sort_entry_t;
+
+// What was typed to search the list (kept while the list is read again, cleared when the repository is left), and how
+// many projects the view has without it
+static char search_query[LIST_SEARCH_SIZE] = "";
+static int  view_total                     = 0;
+
+#define DESCRIPTION_TIER 4  // Only the description matches
 
 #ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
 typedef enum {
@@ -248,6 +260,9 @@ static void free_project_info(void) {
 static int compare_projects_by_name(const void* a, const void* b) {
     const project_sort_entry_t* ea = (const project_sort_entry_t*)a;
     const project_sort_entry_t* eb = (const project_sort_entry_t*)b;
+    if (ea->tier != eb->tier) {
+        return ea->tier - eb->tier;  // The best matches of a search first
+    }
     return strcasecmp(ea->name, eb->name);
 }
 
@@ -422,9 +437,10 @@ static void load_all_icons(cJSON* json_projects) {
     }
 }
 
-// Fill project_statuses, project_locations and project_indices with the apps or the plugins of the project list, sorted
-// by name. Returns the sorted entries (the caller frees them), or NULL when there are none.
-static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_plugins) {
+// Fill project_statuses, project_locations and project_indices with the apps or the plugins of the project list that
+// match query (NULL or "": all), the best matches first and otherwise by name. Returns the sorted entries (the caller
+// frees them), or NULL when there are none.
+static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_plugins, char const* query) {
     free_project_info();
 
     // Count valid entries matching the view
@@ -479,6 +495,19 @@ static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_pl
         sorted[i].slug  = slug_obj->valuestring;
         sorted[i].index = idx;
         sorted[i].icon  = NULL;
+        sorted[i].tier  = 0;
+        sorted[i].marks = 0;
+        if (query != NULL && query[0] != '\0') {
+            sorted[i].tier = list_search_match(name_obj->valuestring, query, &sorted[i].marks);
+            if (sorted[i].tier < 0) {
+                cJSON* description_obj = cJSON_GetObjectItem(project_obj, "description");
+                if (!cJSON_IsString(description_obj) || !list_search_in_text(description_obj->valuestring, query)) {
+                    idx++;
+                    continue;
+                }
+                sorted[i].tier = DESCRIPTION_TIER;
+            }
+        }
 
         // Check install status by comparing version strings
         sorted[i].install_location = want_plugins ? APP_MGMT_LOCATION_INTERNAL_PLUGINS : APP_MGMT_LOCATION_INTERNAL;
@@ -502,8 +531,13 @@ static project_sort_entry_t* collect_projects(cJSON* json_projects, bool want_pl
     }
 
     qsort(sorted, i, sizeof(project_sort_entry_t), compare_projects_by_name);
+    view_total = total;
 
     // Save status info in parallel arrays (indexed by list position after sort)
+    if (i == 0) {
+        free(sorted);
+        return NULL;  // Nothing matches the search
+    }
     project_statuses  = malloc(sizeof(install_status_t) * i);
     project_locations = malloc(sizeof(app_mgmt_location_t) * i);
     project_indices   = malloc(sizeof(int) * i);
@@ -539,7 +573,7 @@ static pgui_elem_t* create_project_list(cJSON* json_projects) {
         return NULL;
     }
 
-    project_sort_entry_t* sorted = collect_projects(json_projects, want_plugins);
+    project_sort_entry_t* sorted = collect_projects(json_projects, want_plugins, search_query);
     if (sorted == NULL) {
         return list;
     }
@@ -558,8 +592,16 @@ static pgui_elem_t* create_project_list(cJSON* json_projects) {
                 break;
         }
         char label[128];
-        snprintf(label, sizeof(label), "%s %s", prefix, sorted[j].name);
-        pgui_child_append(list, gui_list_item_new(label, sorted[j].icon));
+        int  offset = snprintf(label, sizeof(label), "%s ", prefix);
+        snprintf(label + offset, sizeof(label) - offset, "%s", sorted[j].name);
+        pgui_elem_t* item = gui_list_item_new(label, sorted[j].icon);
+        if (item != NULL) {
+            gui_item_set_marks(item, sorted[j].marks << offset);
+            if (sorted[j].tier == DESCRIPTION_TIER) {
+                gui_item_set_right_text(item, "in description");
+            }
+            pgui_child_append(list, item);
+        }
     }
 
     free(sorted);
@@ -594,6 +636,7 @@ typedef struct {
     char                   footer_right_text[2][64];
     gui_element_icontext_t footer_right[2][1];
     int                    footer_current;
+    int                    panel_drawn;  // The list position the details panel shows (-1: none yet)
 } list_screen_t;
 
 static install_status_t selected_status(gui_screen_t* screen) {
@@ -687,14 +730,213 @@ static void on_before_draw(gui_screen_t* screen, bool full) {
     }
 }
 
+// ---- The details panel: the selected project's icon, name, version, author, category, status and description, right
+// of the list on wide displays and below it on tall ones; small displays have none
+
+typedef enum {
+    PANEL_NONE,
+    PANEL_RIGHT,
+    PANEL_BELOW,
+} panel_place_t;
+
+static panel_place_t panel_place(pax_buf_t* buffer) {
+    int width = pax_buf_get_width(buffer), height = pax_buf_get_height(buffer);
+    if (FOOTER_TEXT(false, true) || width < 600) {
+        return PANEL_NONE;
+    }
+    return height >= width ? PANEL_BELOW : PANEL_RIGHT;
+}
+
+// The space the panel takes from the content area
+static void panel_reserve(gui_screen_t* screen, pax_buf_t* buffer) {
+    pax_vec2_t area = menu_calc_position(buffer, get_theme());
+    switch (panel_place(buffer)) {
+        case PANEL_RIGHT:
+            screen->reserve_right = (int)((area.x1 - area.x0) * 0.44f);
+            break;
+        case PANEL_BELOW:
+            screen->reserve_bottom = (int)((area.y1 - area.y0) * 0.36f);
+            break;
+        default:
+            break;
+    }
+}
+
+static char const* json_string(cJSON* object, char const* key) {
+    cJSON* item = cJSON_GetObjectItem(object, key);
+    return cJSON_IsString(item) ? item->valuestring : NULL;
+}
+
+// Draws text shortened with "..." to fit width
+static void draw_fitted(pax_buf_t* buffer, pax_col_t color, pax_font_t const* font, float size, float x, float y,
+                        float width, char const* text) {
+    char fitted[160];
+    snprintf(fitted, sizeof(fitted), "%s", text);
+    size_t length = strlen(fitted);
+    if (pax_text_size(font, size, fitted).x > width) {
+        while (length > 0) {
+            length--;
+            while (length > 0 && ((unsigned char)fitted[length] & 0xC0) == 0x80) length--;  // Whole UTF-8 characters
+            snprintf(fitted + length, sizeof(fitted) - length, "...");
+            if (pax_text_size(font, size, fitted).x <= width) break;
+        }
+    }
+    pax_draw_text(buffer, color, font, size, x, y, fitted);
+}
+
+static void draw_panel(gui_screen_t* screen, pax_buf_t* buffer, int pos) {
+    gui_theme_t* theme = get_theme();
+    pax_vec2_t   area  = menu_calc_position(buffer, theme);
+    float        x0, y0, x1 = area.x1, y1 = area.y1;
+    if (screen->reserve_right > 0) {
+        x0 = area.x1 - screen->reserve_right + 10;
+        y0 = area.y0;
+    } else {
+        x0 = area.x0;
+        y0 = area.y1 - screen->reserve_bottom + 8;
+    }
+    gui_background_fill(buffer, theme, x0, y0, x1 - x0, y1 - y0);
+    if (pos < 0 || pos >= project_count) {
+        return;
+    }
+    cJSON* wrapper = get_project_by_index(projects.json, project_indices[pos]);
+    cJSON* project = wrapper ? cJSON_GetObjectItem(wrapper, "project") : NULL;
+    if (project == NULL) {
+        return;
+    }
+    pax_col_t fg     = theme->palette.color_foreground;
+    pax_col_t dim    = pax_col_lerp(150, theme->palette.color_background, fg);
+    pax_col_t accent = theme->palette.color_highlight_primary;
+    float     size   = theme->menu.text_height;
+    float     pad    = 12;
+    pax_simple_rect(buffer, theme->palette.color_background, x0, y0, x1 - x0, y1 - y0);  // Text reads better on a plain area
+    pax_outline_rect(buffer, dim, x0, y0, x1 - x0 - 1, y1 - y0 - 1);
+
+    int        index = project_indices[pos];
+    pax_buf_t* icon  = index < icon_cache_size ? icon_cache[index] : NULL;
+    float      tx    = x0 + pad;
+    if (icon != NULL) {
+        pax_draw_image_sized(buffer, icon, x0 + pad, y0 + pad, 64, 64);
+        tx += 64 + pad;
+    }
+    char const* name = json_string(project, "name");
+    float text_width = x1 - pad - tx;
+    draw_fitted(buffer, fg, theme->menu.text_font, size * 1.3f, tx, y0 + pad, text_width, name ? name : "");
+
+    char        meta[128];
+    char const* version  = json_string(project, "version");
+    char const* author   = json_string(project, "author");
+    cJSON*      cats     = cJSON_GetObjectItem(project, "categories");
+    cJSON*      category = cJSON_IsArray(cats) ? cJSON_GetArrayItem(cats, 0) : NULL;
+    char        category_label[48] = "";
+    if (cJSON_IsString(category)) {
+        snprintf(category_label, sizeof(category_label), "%s", category->valuestring);
+        category_label[0] = toupper((unsigned char)category_label[0]);
+        for (char* c = category_label; *c; c++) {
+            if (*c == '_') *c = ' ';
+        }
+    }
+    snprintf(meta, sizeof(meta), "%s%s%s%s%s", version ? version : "", version && author ? "  ·  " : "",
+             author ? author : "", category_label[0] && (version || author) ? "  ·  " : "", category_label);
+    draw_fitted(buffer, dim, theme->menu.text_font, size * 0.85f, tx, y0 + pad + size * 1.5f, text_width, meta);
+
+    char const* status = NULL;
+    bool        on_sd  = project_locations[pos] == APP_MGMT_LOCATION_SD || project_locations[pos] == APP_MGMT_LOCATION_SD_PLUGINS;
+    if (project_statuses[pos] == INSTALL_STATUS_UPDATE_AVAILABLE) {
+        status = "Update available";
+    } else if (project_statuses[pos] == INSTALL_STATUS_INSTALLED) {
+        status = on_sd ? "Installed (SD card)" : "Installed";
+    }
+    if (status != NULL) {
+        pax_draw_text(buffer, accent, theme->menu.text_font, size * 0.85f, tx, y0 + pad + size * 2.6f, status);
+    }
+
+    float       top    = y0 + pad + (icon != NULL ? 64 : size * 3.6f) + pad;
+    float       bottom = y1 - pad - size;
+    char const* description = json_string(project, "description");
+    if (description != NULL) {
+        gui_draw_text_wrapped(buffer, fg, theme->menu.text_font, size * 0.9f, size * 1.15f,
+                              (pax_vec2_t){x0 + pad, top, x1 - pad, bottom - 4}, description);
+    }
+    char        footer[160];
+    char const* license = json_string(project, "license_type");
+    char const* url     = json_string(project, "repository_url");
+    if (url != NULL && strncmp(url, "https://", 8) == 0) url += 8;
+    snprintf(footer, sizeof(footer), "%s%s%s", license ? license : "", license && url ? "  ·  " : "", url ? url : "");
+    draw_fitted(buffer, dim, theme->menu.text_font, size * 0.8f, x0 + pad, bottom, x1 - x0 - 2 * pad, footer);
+}
+
+// ---- Search
+
+static int search_bar_height(void) {
+    return search_query[0] != '\0' ? (int)get_theme()->menu.list_entry_height + 6 : 0;
+}
+
+// Shows the list for the current search in place of the old one
+static void apply_search(gui_screen_t* screen) {
+    pgui_elem_t* list = create_project_list(projects.json);
+    if (list == NULL) {
+        return;
+    }
+    pgui_delete_recursive(screen->root);
+    screen->root        = list;
+    screen->reserve_top = search_bar_height();
+    if (pgui_child_get(list, 0) != NULL) {
+        gui_container_select(list, 0);
+    }
+    ((list_screen_t*)screen->user_ctx)->panel_drawn = -1;
+}
+
+static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
+    list_screen_t* state = screen->user_ctx;
+    gui_theme_t*   theme = get_theme();
+    pax_vec2_t     area  = menu_calc_position(buffer, theme);
+    if (full && search_query[0] != '\0') {
+        list_search_draw_bar(buffer, theme, area.x0 + 1, area.y0, area.x1 - area.x0 - screen->reserve_right - 2, NULL,
+                             search_query, project_count, view_total);
+    }
+    if (full && project_count == 0) {
+        char text[64];
+        snprintf(text, sizeof(text), search_query[0] != '\0' ? "No projects match \"%s\"" : "No projects",
+                 search_query);
+        pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, theme->footer.text_height,
+                      area.x0 + 8, area.y0 + search_bar_height() + 8, text);
+    }
+    if (screen->reserve_right > 0 || screen->reserve_bottom > 0) {
+        int pos = project_count > 0 ? (int)pgui_get_selection(screen->root) : -1;
+        if (full || pos != state->panel_drawn) {
+            draw_panel(screen, buffer, pos);
+            state->panel_drawn = pos;
+        }
+    }
+}
+
 static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (list_search_type(search_query, sizeof(search_query), event)) {
+        apply_search(screen);
+        return GUI_SCREEN_INPUT_REDRAW;
+    }
     if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
         return GUI_SCREEN_INPUT_PASS;
     }
     bool selected = pgui_child_get(screen->root, pgui_get_selection(screen->root)) != NULL;
     switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_BACKSPACE: {
+            size_t length = strlen(search_query);
+            if (length > 0) {
+                search_query[length - 1] = '\0';
+                apply_search(screen);
+                return GUI_SCREEN_INPUT_REDRAW;
+            }
+            return GUI_SCREEN_INPUT_HANDLED;
+        }
         case BSP_INPUT_NAVIGATION_KEY_ESC:
         case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            if (search_query[0] != '\0') {  // Esc clears the search first
+                search_query[0] = '\0';
+                apply_search(screen);
+                return GUI_SCREEN_INPUT_REDRAW;
+            }
             gui_screen_exit(screen, GUI_SCREEN_RESULT_BACK);
             return GUI_SCREEN_INPUT_HANDLED;
         case BSP_INPUT_NAVIGATION_KEY_RETURN:
@@ -883,7 +1125,7 @@ void menu_repository_update_apps(void) {
         return;
     }
 
-    free(collect_projects(projects.json, false));
+    free(collect_projects(projects.json, false, NULL));
     int total = count_updates();
     if (total == 0) {
         message_dialog(get_icon(ICON_STOREFRONT), "Update apps", "All apps are up to date.", "OK");
@@ -903,9 +1145,10 @@ void menu_repository_update_apps(void) {
     free_repository_menu_state();
 }
 
-void menu_repository_client(char* category) {
+void menu_repository_client(char* category, char const* query) {
     // Guard against any state left behind by a previous (early-returning) entry.
     free_repository_menu_state();
+    snprintf(search_query, sizeof(search_query), "%s", query != NULL ? query : "");
 
     char server[128] = {0};
     nvs_settings_get_repo_server(server, sizeof(server), DEFAULT_REPO_SERVER);
@@ -933,9 +1176,11 @@ void menu_repository_client(char* category) {
 #else
         char* header_title = (current_view_mode == VIEW_MODE_PLUGINS) ? "Repository: Plugins" : "Repository: Apps";
 #endif
-        list_screen_t state  = {0};
+        list_screen_t state  = {.panel_drawn = -1};
         gui_screen_t  screen = {
              .root           = list,
+             .reserve_top    = search_bar_height(),
+             .on_draw        = on_draw,
              .header         = ((gui_element_icontext_t[]){{get_icon(ICON_STOREFRONT), header_title}}),
              .header_count   = 1,
              .home_is_back   = true,
@@ -943,7 +1188,9 @@ void menu_repository_client(char* category) {
              .on_before_draw = on_before_draw,
              .user_ctx       = &state,
         };
+        panel_reserve(&screen, display_get_buffer());
         int screen_result = gui_screen_run(&screen);
+        list              = screen.root;  // A search puts a new list in place
         position          = pgui_get_selection(list);
         pgui_delete_recursive(list);
 
@@ -955,6 +1202,7 @@ void menu_repository_client(char* category) {
                 delete_project(position);
                 break;
             case LIST_RESULT_UPDATE_ALL:
+                free(collect_projects(projects.json, false, NULL));  // Every update, not only those of the search
                 update_all(server);
                 break;
 #ifdef CONFIG_ENABLE_LAUNCHERPLUGINS
@@ -965,8 +1213,10 @@ void menu_repository_client(char* category) {
 #endif
             default:
                 free_repository_menu_state();
+                search_query[0] = '\0';
                 return;
         }
     }
     free_repository_menu_state();
+    search_query[0] = '\0';
 }

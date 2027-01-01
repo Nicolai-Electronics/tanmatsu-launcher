@@ -1,0 +1,24 @@
+# Searching the repository (keyboard): typing on the categories screen searches all projects, names first and then
+# projects whose description matches, Backspace and Esc
+devices tanmatsu hackaday2025
+apps on
+network on
+key right
+key return
+type sn
+shot snake
+key backspace
+key backspace
+type the
+shot description
+key down
+shot description_second
+key esc
+shot cleared
+type zzz
+shot nothing
+key esc
+key esc
+shot categories
+key esc
+shot home
