@@ -19,6 +19,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "gui_menu.h"
 #include "gui_style.h"
 #include "pax_gui.h"
@@ -66,6 +67,9 @@ void        gui_item_set_label(pgui_elem_t* item, char const* label);
 void        gui_item_set_icon(pgui_elem_t* item, pax_buf_t* icon);
 void        gui_item_set_value(pgui_elem_t* item, char const* value);
 void        gui_item_set_right_text(pgui_elem_t* item, char const* text);
+// List items: the label bytes to draw in the highlight color, e.g. the letters a search matched (bit n: byte n of the
+// label; bytes past 63 are not marked). 0: none.
+void        gui_item_set_marks(pgui_elem_t* item, uint64_t marks);
 // List items: a checkbox (on/off settings) or radio mark (one choice of several) in the value column, drawn instead of
 // the value. GUI_CHECK_NONE goes back to the value. The screen changes the state on Accept; the item doesn't.
 typedef enum {

@@ -40,7 +40,7 @@ static void prepare_layout(gui_screen_t* screen, pax_buf_t* buffer) {
     gui_text_field_set_inline(device_text_entry_inline());
     pax_vec2_t area = menu_calc_position(buffer, theme);
     pgui_set_pos2(screen->root, (int)area.x0, (int)area.y0 + screen->reserve_top);
-    pgui_set_size2(screen->root, (int)(area.x1 - area.x0),
+    pgui_set_size2(screen->root, (int)(area.x1 - area.x0) - screen->reserve_right,
                    (int)(area.y1 - area.y0) - screen->reserve_top - screen->reserve_bottom);
     pgui_enable_flags(screen->root, PGUI_FLAG_FIX_WIDTH | PGUI_FLAG_FIX_HEIGHT);
     pax_vec2i gfx_size = {(int)pax_buf_get_width(buffer), (int)pax_buf_get_height(buffer)};

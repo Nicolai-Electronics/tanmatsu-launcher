@@ -38,10 +38,11 @@ struct gui_screen {
     // Time between refreshes without input (on_refresh, status bar icons); 0: MENU_INPUT_REFRESH_TIMEOUT
     int refresh_ms;
 
-    // Pixels at the top and bottom of the content area that the screen draws itself (in on_draw); root is laid out
-    // between them.
+    // Pixels at the top, bottom and right of the content area that the screen draws itself (in on_draw); root is laid
+    // out in the rest.
     int reserve_top;
     int reserve_bottom;
+    int reserve_right;
 
     // What happens to the text field being edited when the screen is left: false (default) saves its changes (screens
     // that save every change right away), true drops them (forms with an explicit save action; they call

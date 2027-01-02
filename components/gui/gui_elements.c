@@ -56,6 +56,7 @@ typedef struct {
     pgui_elem_t* container;  // Set when added to a list or grid
     gui_check_style_t check;    // A checkbox or radio mark in the value column instead of a value
     bool              checked;
+    uint64_t          marks;    // List items: label bytes drawn in the highlight color (bit n: byte n)
 } item_data_t;
 
 // The launcher draws without clipping: keep the parent's clip rectangle for the children
@@ -554,6 +555,38 @@ static void check_render(pax_buf_t* gfx, item_data_t const* data, pax_vec2i pos,
     }
 }
 
+// The marked bytes of the label once more, in the highlight color, where menu_render_item() put the label. Runs of
+// marked bytes are drawn together; a run ends before a byte that continues a UTF-8 character.
+static void item_render_marks(pax_buf_t* gfx, item_data_t const* data, pax_vec2i pos) {
+    gui_theme_t const* theme       = current_theme;
+    char const*        label       = data->label;
+    float              text_offset = ((theme->menu.list_entry_height - theme->menu.text_height) / 2) + 1;
+    float              x           = pos.x + 7 + (data->icon != NULL ? data->icon->width + 1 : 0);  // As menu_render_item()
+    size_t             length      = strlen(label);
+    for (size_t start = 0; start < length && start < 64;) {
+        if (!(data->marks & (1ULL << start))) {
+            start++;
+            continue;
+        }
+        size_t end = start;
+        while (end < length && end < 64 && (data->marks & (1ULL << end))) {
+            end++;
+        }
+        while (end < length && ((unsigned char)label[end] & 0xC0) == 0x80) {
+            end++;  // Keep a UTF-8 character whole
+        }
+        char run[65];
+        memcpy(run, label + start, end - start);
+        run[end - start] = '\0';
+        float offset = pax_text_size_adv(theme->menu.text_font, theme->menu.text_height, label, start, PAX_ALIGN_BEGIN,
+                                         PAX_ALIGN_BEGIN, -1)
+                           .x0;  // Where a cursor before byte start would be
+        pax_draw_text(gfx, theme->menu.palette.color_highlight_primary, theme->menu.text_font, theme->menu.text_height,
+                      x + offset, pos.y + text_offset, run);
+        start = end;
+    }
+}
+
 static void item_render(pax_buf_t* gfx, pgui_elem_t* elem, bool selected) {
     item_data_t* data = pgui_get_custom_data(elem);
     if (data->textbox != NULL && field_editing_inline(elem, selected)) {
@@ -575,6 +608,9 @@ static void item_render(pax_buf_t* gfx, pgui_elem_t* elem, bool selected) {
     } else {
         menu_render_item(gfx, &item, (gui_theme_t*)current_theme,
                          (pax_vec2_t){pos.x, pos.y, pos.x + size.x, pos.y + size.y}, pos.y, selected);
+        if (data->marks != 0 && item.value == NULL) {
+            item_render_marks(gfx, data, pos);
+        }
     }
 }
 
@@ -900,6 +936,15 @@ void gui_item_set_right_text(pgui_elem_t* item, char const* text) {
         return;  // Unchanged: no redraw (screens refresh live values this way)
     }
     replace_string(&data->right_text, text);
+    mark_changed(item);
+}
+
+void gui_item_set_marks(pgui_elem_t* item, uint64_t marks) {
+    item_data_t* data = pgui_get_custom_data(item);
+    if (data->marks == marks) {
+        return;  // Unchanged: no redraw
+    }
+    data->marks = marks;
     mark_changed(item);
 }
 

@@ -1,0 +1,30 @@
+# Apps list: typing searches the names (best match first, matched letters marked), Backspace and Esc, no match, the
+# purple diamond (F6) picks a category, both together, Esc clears the search, then the category, then leaves (keyboard)
+devices tanmatsu
+apps on
+key return
+shot list
+type a
+shot type_a
+type s
+shot type_as
+key backspace
+shot backspace
+type zq
+shot no_match
+key esc
+shot cleared
+key f6
+shot categories
+key f6
+shot categories_next
+key return
+shot games
+type d
+shot games_d
+key esc
+shot games_cleared
+key esc
+shot all_again
+key esc
+shot home

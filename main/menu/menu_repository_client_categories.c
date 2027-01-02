@@ -14,6 +14,7 @@
 #include "gui_elements.h"
 #include "gui_style.h"
 #include "icons.h"
+#include "menu/list_search.h"
 #include "menu/menu_helpers.h"
 #include "menu/message_dialog.h"
 #include "menu/screen_run.h"
@@ -72,9 +73,17 @@ static pgui_elem_t* create_categories_list(cJSON* json_categories) {
     return list;
 }
 
-#define CATEGORIES_RESULT_OPEN 1  // Leave the screen to show the projects of the selected category
+#define CATEGORIES_RESULT_OPEN   1  // Leave the screen to show the projects of the selected category
+#define CATEGORIES_RESULT_SEARCH 2  // Typing: leave the screen to search all projects
+
+static char first_key[LIST_SEARCH_SIZE];  // What was typed on this screen, to begin the search with
 
 static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    first_key[0] = '\0';
+    if (list_search_type(first_key, sizeof(first_key), event)) {
+        gui_screen_exit(screen, CATEGORIES_RESULT_SEARCH);
+        return GUI_SCREEN_INPUT_HANDLED;
+    }
     if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
         return GUI_SCREEN_INPUT_PASS;
     }
@@ -160,10 +169,14 @@ void menu_repository_client_categories(void) {
         char*        category      = selected != NULL ? pgui_get_userdata(selected) : NULL;
         position                   = pgui_get_selection(list);
         pgui_delete_recursive(list);
+        if (screen_result == CATEGORIES_RESULT_SEARCH) {
+            menu_repository_client(NULL, first_key);  // Typing searches all categories
+            continue;
+        }
         if (screen_result != CATEGORIES_RESULT_OPEN) {
             break;
         }
-        menu_repository_client(category);
+        menu_repository_client(category, NULL);
     }
     free_repository_data_json(&categories);
 }

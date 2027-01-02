@@ -1,6 +1,8 @@
 #include "apps.h"
 #include <esp_log.h>
+#include <ctype.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,11 +28,13 @@
 #include "filesystem_utils.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "gui_background.h"
 #include "gui_elements.h"
 #include "gui_style.h"
 #include "icons.h"
 #include "menu/app_inspect.h"
 #include "menu/menu_helpers.h"
+#include "menu/list_search.h"
 #include "menu/message_dialog.h"
 #include "menu/screen_run.h"
 #include "pax_gfx.h"
@@ -90,24 +94,6 @@ static void update_right_text(pgui_elem_t* item) {
     char right_text[128];
     app_right_text(pgui_get_userdata(item), right_text, sizeof(right_text));
     gui_item_set_right_text(item, right_text);
-}
-
-static pgui_elem_t* create_list(app_t** apps, size_t app_count) {
-    pgui_elem_t* list = gui_list_new();
-    if (list == NULL) {
-        return NULL;
-    }
-    for (size_t i = 0; i < app_count; i++) {
-        if (apps[i] != NULL && apps[i]->slug != NULL && apps[i]->name != NULL) {
-            pgui_elem_t* item = gui_list_item_new(apps[i]->name, apps[i]->icon);
-            if (item != NULL) {
-                pgui_set_userdata(item, apps[i]);
-                update_right_text(item);
-                pgui_child_append(list, item);
-            }
-        }
-    }
-    return list;
 }
 
 extern bool wifi_stack_get_task_done(void);
@@ -285,18 +271,302 @@ static esp_err_t load_app_to_appfs(app_t* app, const char* firmware_path, const 
 
 #define APPS_RESULT_RELOAD 1  // Leave the screen to read the list of apps again
 
+#define APPS_MAX_CATEGORIES 32
+
+// Typing filters the list on the apps' names; F6 (the purple diamond) picks a category. Both stay while the list is read
+// again (after a start, remove, ...) and are gone when the Apps menu is left.
 typedef struct {
-    pax_vec2_t position;
+    char        query[LIST_SEARCH_SIZE];  // As typed
+    char        category[48];            // "": all apps
+} apps_filter_t;
+
+typedef struct {
+    pax_vec2_t     position;
+    app_t**        apps;       // All apps, sorted by name
+    size_t         app_count;
+    apps_filter_t* filter;
+    size_t         shown;      // Apps in the list after filtering
 #if !defined(GAMEPAD_UI)
     // The footer for the selected app, in two copies: a changed footer goes into the other copy, and pointing the
     // screen at it redraws the whole screen (as the old code did when the footer type or favorite changed)
-    gui_element_icontext_t footer_left[2][6];
+    gui_element_icontext_t footer_left[2][7];
     size_t                 footer_left_count[2];
     char                   footer_right_text[2][80];
     gui_element_icontext_t footer_right[2][1];
     int                    footer_current;
 #endif
 } apps_screen_t;
+
+// ---- Search and category filter
+
+static bool app_in_category(app_t const* app, char const* category) {
+    if (category == NULL) {
+        return true;
+    }
+    for (size_t i = 0; i < APP_MAX_NUM_CATEGORIES; i++) {
+        if (app->categories[i] != NULL && strcasecmp(app->categories[i], category) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+typedef struct {
+    app_t*   app;
+    int      tier;
+    uint64_t marks;
+} app_match_t;
+
+static int compare_matches(const void* a, const void* b) {
+    app_match_t const* match_a = a;
+    app_match_t const* match_b = b;
+    if (match_a->tier != match_b->tier) {
+        return match_a->tier - match_b->tier;
+    }
+    return compare_apps_by_name(&match_a->app, &match_b->app);
+}
+
+// The list of the apps that pass the filter: the best matches first, otherwise by name
+static pgui_elem_t* create_filtered_list(apps_screen_t* state) {
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return NULL;
+    }
+    app_match_t* matches = calloc(state->app_count > 0 ? state->app_count : 1, sizeof(app_match_t));
+    if (matches == NULL) {
+        return list;
+    }
+    size_t count = 0;
+    for (size_t i = 0; i < state->app_count; i++) {
+        app_t* app = state->apps[i];
+        if (app == NULL || app->slug == NULL || app->name == NULL || !app_in_category(app, state->filter->category[0] != '\0' ? state->filter->category : NULL)) {
+            continue;
+        }
+        uint64_t marks = 0;
+        int      tier  = list_search_match(app->name, state->filter->query, &marks);
+        if (tier >= 0) {
+            matches[count++] = (app_match_t){app, tier, marks};
+        }
+    }
+    qsort(matches, count, sizeof(app_match_t), compare_matches);
+    if (count > 0 && matches[0].tier < LIST_SEARCH_LOOSE) {
+        while (count > 0 && matches[count - 1].tier >= LIST_SEARCH_LOOSE) {
+            count--;  // Letters in order only count when nothing matches better
+        }
+    }
+    for (size_t i = 0; i < count; i++) {
+        pgui_elem_t* item = gui_list_item_new(matches[i].app->name, matches[i].app->icon);
+        if (item != NULL) {
+            pgui_set_userdata(item, matches[i].app);
+            update_right_text(item);
+            gui_item_set_marks(item, matches[i].marks);
+            pgui_child_append(list, item);
+        }
+    }
+    state->shown = count;
+    free(matches);
+    return list;
+}
+
+static bool filter_active(apps_screen_t const* state) {
+    return state->filter->query[0] != '\0' || state->filter->category[0] != '\0';
+}
+
+// Height of the search bar above the list (0 without a filter)
+static int search_bar_height(apps_screen_t const* state) {
+    return filter_active(state) ? (int)get_theme()->menu.list_entry_height + 6 : 0;
+}
+
+// Shows the list for the current filter in place of the old one
+static void apply_filter(gui_screen_t* screen) {
+    apps_screen_t* state = screen->user_ctx;
+    pgui_elem_t*   list  = create_filtered_list(state);
+    if (list == NULL) {
+        return;
+    }
+    pgui_delete_recursive(screen->root);
+    screen->root        = list;
+    screen->reserve_top = search_bar_height(state);
+    if (pgui_child_get(list, 0) != NULL) {
+        gui_container_select(list, 0);
+    }
+}
+
+// The category as shown: its first letter in upper case, underscores as spaces ("event_related": "Event related")
+static void category_label(char const* category, char* out, size_t size) {
+    strlcpy(out, category, size);
+    if (out[0] != '\0') {
+        out[0] = (char)toupper((unsigned char)out[0]);
+    }
+    for (char* c = out; *c != '\0'; c++) {
+        if (*c == '_') {
+            *c = ' ';
+        }
+    }
+}
+
+typedef struct {
+    char const* name;
+    size_t      count;
+} app_category_t;
+
+static int compare_categories(const void* a, const void* b) {
+    return strcasecmp(((app_category_t const*)a)->name, ((app_category_t const*)b)->name);
+}
+
+// The categories of the installed apps, by name, with how many apps are in each
+static size_t collect_categories(apps_screen_t const* state, app_category_t* out, size_t size) {
+    size_t count = 0;
+    for (size_t i = 0; i < state->app_count; i++) {
+        app_t* app = state->apps[i];
+        if (app == NULL || app->slug == NULL || app->name == NULL) {
+            continue;
+        }
+        for (size_t c = 0; c < APP_MAX_NUM_CATEGORIES; c++) {
+            char const* name = app->categories[c];
+            if (name == NULL || name[0] == '\0') {
+                continue;
+            }
+            bool   seen_in_app = false;  // An app that names a category twice counts once
+            for (size_t d = 0; d < c; d++) {
+                if (app->categories[d] != NULL && strcasecmp(app->categories[d], name) == 0) {
+                    seen_in_app = true;
+                }
+            }
+            if (seen_in_app) {
+                continue;
+            }
+            size_t k = 0;
+            while (k < count && strcasecmp(out[k].name, name) != 0) {
+                k++;
+            }
+            if (k < count) {
+                out[k].count++;
+            } else if (count < size) {
+                out[count++] = (app_category_t){name, 1};
+            }
+        }
+    }
+    qsort(out, count, sizeof(app_category_t), compare_categories);
+    return count;
+}
+
+static gui_screen_input_t category_on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
+        return GUI_SCREEN_INPUT_PASS;
+    }
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_RETURN:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_A:
+        case BSP_INPUT_NAVIGATION_KEY_JOYSTICK_PRESS:
+            gui_screen_exit(screen, (int)pgui_get_selection(screen->root));
+            return GUI_SCREEN_INPUT_HANDLED;
+        case BSP_INPUT_NAVIGATION_KEY_F6:
+        case BSP_INPUT_NAVIGATION_KEY_SUPER: {  // The next category, after the last one the first again
+            size_t    count    = 0;
+            ptrdiff_t selected = pgui_get_selection(screen->root);
+            while (pgui_child_get(screen->root, count) != NULL) {
+                count++;
+            }
+            gui_container_select(screen->root, selected + 1 < (ptrdiff_t)count ? (size_t)(selected + 1) : 0);
+            return GUI_SCREEN_INPUT_HANDLED;
+        }
+        default:
+            return GUI_SCREEN_INPUT_PASS;
+    }
+}
+
+// F6 (the purple diamond): pick a category of the installed apps, or all apps. Returns true if the filter changed.
+static bool pick_category(apps_screen_t* state) {
+    app_category_t categories[APPS_MAX_CATEGORIES];
+    size_t         count = collect_categories(state, categories, APPS_MAX_CATEGORIES);
+
+    pgui_elem_t* list = gui_list_new();
+    if (list == NULL) {
+        return false;
+    }
+    char   text[32];
+    size_t current = 0;
+    size_t all     = 0;
+    for (size_t i = 0; i < state->app_count; i++) {
+        if (state->apps[i] != NULL && state->apps[i]->slug != NULL && state->apps[i]->name != NULL) {
+            all++;
+        }
+    }
+    pgui_elem_t* item = gui_list_item_new("All apps", NULL);
+    if (item != NULL) {
+        snprintf(text, sizeof(text), "%u", (unsigned)all);
+        gui_item_set_right_text(item, text);
+        pgui_child_append(list, item);
+    }
+    for (size_t i = 0; i < count; i++) {
+        char label[64];
+        category_label(categories[i].name, label, sizeof(label));
+        item = gui_list_item_new(label, NULL);
+        if (item != NULL) {
+            snprintf(text, sizeof(text), "%u", (unsigned)categories[i].count);
+            gui_item_set_right_text(item, text);
+            pgui_child_append(list, item);
+        }
+        if (strcasecmp(state->filter->category, categories[i].name) == 0) {
+            current = i + 1;
+        }
+    }
+    gui_container_select(list, current);
+
+#if defined(GAMEPAD_UI)
+    gui_element_icontext_t footer_left[]  = {{NULL, MCH2022_SYM_B " Cancel"}};
+    gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Choose"}};
+#else
+    gui_element_icontext_t footer_left[]  = {{get_icon(ICON_ESC), "Cancel"}, {get_icon(ICON_F6), "Next"}};
+    gui_element_icontext_t footer_right[] = {{NULL, "⏎ Choose"}};
+#endif
+    gui_screen_t screen = {
+        .root               = list,
+        .header             = ((gui_element_icontext_t[]){{get_icon(ICON_APPS), "Category"}}),
+        .header_count       = 1,
+        .footer_left        = footer_left,
+        .footer_left_count  = sizeof(footer_left) / sizeof(footer_left[0]),
+        .footer_right       = footer_right,
+        .footer_right_count = sizeof(footer_right) / sizeof(footer_right[0]),
+        .home_is_back       = true,
+        .on_input           = category_on_input,
+    };
+    int result = gui_screen_run(&screen);
+    pgui_delete_recursive(list);
+    if (result < 0 || (size_t)result > count) {
+        return false;
+    }
+    char const* chosen = result == 0 ? "" : categories[result - 1].name;
+    if (strcasecmp(chosen, state->filter->category) == 0) {
+        return false;
+    }
+    strlcpy(state->filter->category, chosen, sizeof(state->filter->category));
+    return true;
+}
+
+// Letters, digits, spaces and punctuation typed in the list go into the search
+static bool search_type(apps_screen_t* state, bsp_input_event_t const* event) {
+    return list_search_type(state->filter->query, sizeof(state->filter->query), event);
+}
+
+// The search bar: the category (if one is picked), what was typed with a cursor, and how many apps are shown
+static void draw_search_bar(apps_screen_t* state, pax_buf_t* buffer) {
+    char const* category = state->filter->category[0] != '\0' ? state->filter->category : NULL;
+    char        label[40] = "";
+    if (category != NULL) {
+        category_label(category, label, sizeof(label));
+    }
+    size_t all = 0;  // The apps in the category (or all apps)
+    for (size_t i = 0; i < state->app_count; i++) {
+        app_t* app = state->apps[i];
+        if (app != NULL && app->slug != NULL && app->name != NULL && app_in_category(app, category)) {
+            all++;
+        }
+    }
+    list_search_draw_bar(buffer, get_theme(), state->position.x0 + 1, state->position.y0,
+                         state->position.x1 - state->position.x0 - 2, label, state->filter->query, state->shown, all);
+}
 
 static app_t* selected_app(gui_screen_t* screen) {
     pgui_elem_t* item = pgui_child_get(screen->root, pgui_get_selection(screen->root));
@@ -332,18 +602,12 @@ static app_menu_footer_type_t footer_type_for(app_t* app) {
 static void build_footer(apps_screen_t* state, int slot, app_t* app) {
     app_menu_footer_type_t footer_type = footer_type_for(app);
 
-    size_t free_kb  = appfsGetFreeMem() / 1024;
-    size_t total_kb = appfsGetTotalMem() / 1024;
-    size_t used     = total_kb == 0 ? 100 : (100 - (free_kb * 100 / total_kb));
-    char*  right    = state->footer_right_text[slot];
-    if (footer_type == APP_MENU_FOOTER_TYPE_UNAVAILABLE) {
-        snprintf(right, sizeof(state->footer_right_text[slot]), "AppFS: %u%%", used);
-    } else {
-        snprintf(right, sizeof(state->footer_right_text[slot]), "AppFS: %u%% | %s", used, "⏎ Start app");
-    }
+    // How full AppFS is shows in the header
+    char* right = state->footer_right_text[slot];
+    snprintf(right, sizeof(state->footer_right_text[slot]), "%s",
+             footer_type == APP_MENU_FOOTER_TYPE_UNAVAILABLE ? "" : "⏎ Start app");
     // Next to all F-keys there is no room for it on small displays
-    char* shown                  = footer_type == APP_MENU_FOOTER_TYPE_UNAVAILABLE ? right : FOOTER_TEXT(right, "");
-    state->footer_right[slot][0] = (gui_element_icontext_t){NULL, shown};
+    state->footer_right[slot][0] = (gui_element_icontext_t){NULL, FOOTER_TEXT(right, "")};
 
     gui_element_icontext_t* left = state->footer_left[slot];
     left[0]                      = (gui_element_icontext_t)FOOTER_ESC_ITEM;
@@ -376,6 +640,17 @@ static void build_footer(apps_screen_t* state, int slot, app_t* app) {
         left[3] = (gui_element_icontext_t){NULL, ""};
     } else if (app->favorite) {
         left[3].text = FOOTER_TEXT("Unfavorite", "Unfav.");
+    }
+    if (filter_active(state)) {
+        left[0] = (gui_element_icontext_t){get_icon(ICON_ESC), "Clear"};
+    }
+    // F6 (the purple diamond) picks a category. Next to all six other keys there is room for a short label on narrow
+    // displays (the WHY2025 badge's 720 pixels) and none on small ones.
+    bool narrow = pax_buf_get_width(display_get_buffer()) < 800;
+    if (count < 6 || !FOOTER_TEXT(false, true)) {
+        left[count] = (gui_element_icontext_t){get_icon(ICON_F6),
+                                               FOOTER_TEXT(count >= 6 && narrow ? "Cat." : "Category", "Cat.")};
+        count++;
     }
     state->footer_left_count[slot] = count;
 }
@@ -413,10 +688,20 @@ static void on_before_draw(gui_screen_t* screen, bool full) {
 
 static void on_draw(gui_screen_t* screen, pax_buf_t* buffer, bool full) {
     apps_screen_t* state = screen->user_ctx;
+    if (full && filter_active(state)) {
+        draw_search_bar(state, buffer);
+    }
     if (full && selected_app(screen) == NULL) {
         gui_theme_t* theme = get_theme();
+        char         text[64];
+        if (filter_active(state)) {
+            snprintf(text, sizeof(text), state->filter->query[0] != '\0' ? "No apps match \"%s\"" : "No apps",
+                     state->filter->query);
+        } else {
+            strlcpy(text, "No apps installed", sizeof(text));
+        }
         pax_draw_text(buffer, theme->palette.color_foreground, theme->footer.text_font, theme->footer.text_height,
-                      state->position.x0, state->position.y0, "No apps installed");
+                      state->position.x0 + 8, state->position.y0 + search_bar_height(state) + 8, text);
     }
 }
 
@@ -530,8 +815,43 @@ static gui_screen_input_t toggle_flag(gui_screen_t* screen, app_t* app, bool aut
 
 static gui_screen_input_t on_input(gui_screen_t* screen, bsp_input_event_t const* event) {
     apps_screen_t* state = screen->user_ctx;
+    if (search_type(state, event)) {
+        apply_filter(screen);
+        return GUI_SCREEN_INPUT_REDRAW;
+    }
     if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) {
         return GUI_SCREEN_INPUT_PASS;
+    }
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_BACKSPACE: {
+            size_t length = strlen(state->filter->query);
+            if (length == 0) {
+                return GUI_SCREEN_INPUT_HANDLED;
+            }
+            state->filter->query[length - 1] = '\0';
+            apply_filter(screen);
+            return GUI_SCREEN_INPUT_REDRAW;
+        }
+        case BSP_INPUT_NAVIGATION_KEY_ESC:
+        case BSP_INPUT_NAVIGATION_KEY_GAMEPAD_B:
+            // Esc clears the search first, then the category, and only then leaves
+            if (state->filter->query[0] != '\0') {
+                state->filter->query[0] = '\0';
+            } else if (state->filter->category[0] != '\0') {
+                state->filter->category[0] = '\0';
+            } else {
+                break;
+            }
+            apply_filter(screen);
+            return GUI_SCREEN_INPUT_REDRAW;
+        case BSP_INPUT_NAVIGATION_KEY_F6:
+        case BSP_INPUT_NAVIGATION_KEY_SUPER:
+            if (pick_category(state)) {
+                apply_filter(screen);
+            }
+            return GUI_SCREEN_INPUT_REDRAW;
+        default:
+            break;
     }
     app_t* app    = selected_app(screen);
     bool   reload = false;
@@ -595,20 +915,30 @@ void menu_apps(void) {
     static gui_element_icontext_t footer_right[] = {{NULL, MCH2022_SYM_A " Start"}};
 #endif
 
-    size_t saved_position = 0;
-    int    result         = APPS_RESULT_RELOAD;
+    statusbar_show_appfs(true);
+    size_t        saved_position = 0;
+    int           result         = APPS_RESULT_RELOAD;
+    apps_filter_t filter         = {0};
     while (result == APPS_RESULT_RELOAD) {
         app_t** apps = calloc(MAX_NUM_APPS, sizeof(app_t*));
         if (apps == NULL) {
+            statusbar_show_appfs(false);
             return;
         }
         size_t number_of_apps = create_list_of_apps(apps, MAX_NUM_APPS);
         qsort(apps, number_of_apps, sizeof(app_t*), compare_apps_by_name);
 
-        pgui_elem_t* list = create_list(apps, number_of_apps);
+        apps_screen_t state = {
+            .position  = menu_calc_position(buffer, theme),
+            .apps      = apps,
+            .app_count = number_of_apps,
+            .filter    = &filter,
+        };
+        pgui_elem_t* list = create_filtered_list(&state);
         if (list == NULL) {
             free_list_of_apps(apps, MAX_NUM_APPS);
             free(apps);
+            statusbar_show_appfs(false);
             return;
         }
         size_t count = 0;
@@ -623,9 +953,6 @@ void menu_apps(void) {
             gui_container_select(list, saved_position);
         }
 
-        apps_screen_t state = {
-            .position = menu_calc_position(buffer, theme),
-        };
         gui_screen_t screen = {
             .root         = list,
             .header       = ((gui_element_icontext_t[]){{get_icon(ICON_APPS), "Apps"}}),
@@ -639,17 +966,21 @@ void menu_apps(void) {
             .on_before_draw = on_before_draw,
 #endif
             .home_is_back = true,
+            .reserve_top  = search_bar_height(&state),
             .on_input     = on_input,
             .on_draw      = on_draw,
             .user_ctx     = &state,
         };
         result = gui_screen_run(&screen);
 
-        saved_position = count > 0 ? (size_t)pgui_get_selection(list) : 0;
+        // The filter may have put another list in the screen
+        list           = screen.root;
+        saved_position = pgui_child_get(list, 0) != NULL ? (size_t)pgui_get_selection(list) : 0;
         pgui_delete_recursive(list);
         free_list_of_apps(apps, MAX_NUM_APPS);
         free(apps);
     }
+    statusbar_show_appfs(false);
 }
 
 size_t menu_apps_get_favorites(app_t** out_list, size_t list_size) {
