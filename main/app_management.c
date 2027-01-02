@@ -42,6 +42,7 @@ static bool app_mgmt_location_is_plugin(app_mgmt_location_t location) {
 
 esp_err_t app_mgmt_install(const char* repository_url, const char* slug, app_mgmt_location_t location,
                            download_callback_t download_callback) {
+    app_list_invalidate();  // The list of apps changes
     if (strlen(slug) < 1) {
         ESP_LOGE(TAG, "Slug is empty");
         return ESP_ERR_INVALID_ARG;
@@ -391,6 +392,7 @@ esp_err_t app_mgmt_install(const char* repository_url, const char* slug, app_mgm
 }
 
 esp_err_t app_mgmt_uninstall(const char* slug, app_mgmt_location_t location) {
+    app_list_invalidate();  // The list of apps changes
     const char* base_path = app_mgmt_location_to_path(location);
     if (base_path == NULL) {
         return ESP_ERR_INVALID_ARG;
@@ -444,6 +446,7 @@ esp_err_t app_mgmt_uninstall(const char* slug, app_mgmt_location_t location) {
 
 esp_err_t app_mgmt_install_from_buffer(const char* slug, const char* name, uint32_t revision, uint8_t* data,
                                        size_t size) {
+    app_list_invalidate();  // The list of apps changes
     if (slug == NULL || name == NULL || data == NULL || size == 0) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -476,6 +479,7 @@ esp_err_t app_mgmt_install_from_buffer(const char* slug, const char* name, uint3
 }
 
 esp_err_t app_mgmt_install_from_file(const char* slug, const char* name, uint32_t revision, char* firmware_path) {
+    app_list_invalidate();  // The list of apps changes
     if (slug == NULL || name == NULL || firmware_path == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -521,6 +525,7 @@ bool app_mgmt_has_binary_in_install_dir(const char* slug) {
 }
 
 esp_err_t app_mgmt_copy_appfs_to_install_dir(const char* slug) {
+    app_list_invalidate();  // The list of apps changes
     // Find which base path has an install directory for this app
     const char* base_paths[] = {"/int/apps", "/sd/apps"};
     const char* found_base   = NULL;
@@ -619,6 +624,7 @@ bool app_mgmt_can_uncache(const char* slug) {
 }
 
 esp_err_t app_mgmt_remove_from_appfs(const char* slug) {
+    app_list_invalidate();  // The list of apps changes
     if (!appfsExists(slug)) {
         return ESP_OK;
     }
@@ -651,6 +657,7 @@ char* app_mgmt_find_firmware_path(const char* slug) {
 }
 
 esp_err_t app_mgmt_ensure_in_appfs(const char* slug, const char* name, uint32_t revision, const char* firmware_path) {
+    app_list_invalidate();  // The list of apps changes
     if (appfsExists(slug)) {
         return ESP_OK;
     }
@@ -678,6 +685,7 @@ esp_err_t app_mgmt_ensure_in_appfs(const char* slug, const char* name, uint32_t 
 }
 
 esp_err_t app_mgmt_cache_to_appfs(const char* slug, const char* name, uint32_t revision, const char* firmware_path) {
+    app_list_invalidate();  // The list of apps changes
     esp_err_t res = app_mgmt_ensure_in_appfs(slug, name, revision, firmware_path);
     if (res == ESP_ERR_NO_MEM) {
         uint8_t auto_cleanup = 0;
@@ -711,6 +719,7 @@ static int compare_usage_entries(const void* a, const void* b) {
 }
 
 esp_err_t app_mgmt_appfs_evict_lru(size_t needed_bytes) {
+    app_list_invalidate();  // The list of apps changes
     // Collect appfs entries that have a backup in the install directory.
     // Apps without install dirs (dev/legacy apps only in appfs) are never auto-evicted
     // since removing them would permanently lose the binary.
@@ -771,6 +780,7 @@ esp_err_t app_mgmt_appfs_evict_lru(size_t needed_bytes) {
 // --- App move between storage locations ---
 
 esp_err_t app_mgmt_move(const char* slug, app_mgmt_location_t from, app_mgmt_location_t to) {
+    app_list_invalidate();  // The list of apps changes
     const char* src_base = app_mgmt_location_to_path(from);
     const char* dst_base = app_mgmt_location_to_path(to);
     if (src_base == NULL || dst_base == NULL) {
